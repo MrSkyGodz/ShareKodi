@@ -27,6 +27,28 @@
   const MAX_PEEK = 2048;
   const MAX_JSON = 2 * 1024 * 1024;
   const MAX_BLOB = 1024 * 1024;
+  const MAX_SUB = 1024 * 1024;
+  const SUB_URL_RE = /\.(vtt|srt|ass|ssa)(?:[?#]|$)/i;
+  const TEXT_SUB_RE = /https?:\/\/[^\s"'<>()]+?\.(?:vtt|srt|ass|ssa)(?:\?[^\s"'<>()]*)?/gi;
+  const REL_SUB_RE = /["'](\/[^\s"'<>()]+?\.(?:vtt|srt|ass|ssa)(?:\?[^\s"'<>()]*)?)["']/gi;
+  const SUBTITLE = 'Altyazı';
+
+  // Subtitles are recognised by their content too, so an address without an
+  // extension (an API path, a blob) still counts.
+  function subtitleFormat(head) {
+    const s = String(head || '').replace(/^\uFEFF/, '').trimStart();
+    if (s.startsWith('WEBVTT')) return 'vtt';
+    if (/^\[Script Info\]/i.test(s)) return 'ass';
+    if (/^\d+\s*\r?\n\d\d:\d\d:\d\d[,.]\d{3}\s*-->/.test(s)) return 'srt';
+    return '';
+  }
+
+  // The page already downloaded the subtitle (with its own login), so its text
+  // travels along: the helper then needs no access to the site.
+  function reportSubtitle(url, text, how) {
+    if (!text || text.length > MAX_SUB) { report(url, SUBTITLE, how); return; }
+    report(url, SUBTITLE, how, { content: text });
+  }
 
   const sent = new Set();
 
@@ -153,28 +175,54 @@
     return value ? new TextDecoder().decode(value) : '';
   }
 
-  async function inspectResponse(res, url) {
+  // Called synchronously from fetch's own .then, before the page reads the body:
+  // the copy has to be made now, cloning fails once the page has started reading.
+  function inspectResponse(page, url) {
+    try {
+      if (MEDIA_URL_RE.test(url) && !M3U8_URL_RE.test(url)) { report(url, '', 'istek'); return; }
+      const ct = page.headers.get('content-type') || '';
+      const byUrl = M3U8_URL_RE.test(url) || SUB_URL_RE.test(url);
+      if (!page.body || (!byUrl && NOT_PLAYLIST_CT.test(ct))) return;
+      const size = Number(page.headers.get('content-length') || 0);
+      if (JSON_CT.test(ct) && size > MAX_JSON) return;
+      readCopy(page.clone(), url, ct, size);
+    } catch { /* never break the page */ }
+  }
+
+  async function readCopy(res, url, ct, size) {
     try {
       if (M3U8_URL_RE.test(url)) {
         report(url, '', 'istek');
-        if (res.body) handleHls(await firstChunkText(res), url);
+        handleHls(await firstChunkText(res), url);
         return;
       }
-      if (MEDIA_URL_RE.test(url)) { report(url, '', 'istek'); return; }
-
-      const ct = res.headers.get('content-type') || '';
-      if (NOT_PLAYLIST_CT.test(ct) || !res.body) return;
+      if (SUB_URL_RE.test(url)) { reportSubtitle(url, size <= MAX_SUB ? await res.text() : '', 'istek'); return; }
       if (JSON_CT.test(ct)) {
         // API answers often carry the stream address: {"source": "https://.../master.m3u8"}
-        if (Number(res.headers.get('content-length') || 0) > MAX_JSON) return;
-        scanText(await res.clone().text(), 'api yanıtı');
+        scanText(await res.text(), 'api yanıtı');
         return;
       }
-      const text = await firstChunkText(res);
-      const kind = playlistKind(text.slice(0, MAX_PEEK));
+      // Peek at the first chunk; read the rest only for a subtitle.
+      const reader = res.body.getReader();
+      const first = await reader.read();
+      const head = first.value ? new TextDecoder().decode(first.value) : '';
+      if (subtitleFormat(head.slice(0, MAX_PEEK)) && size <= MAX_SUB) {
+        const chunks = [first.value];
+        let total = first.value.length;
+        for (let r = await reader.read(); !r.done; r = await reader.read()) {
+          chunks.push(r.value);
+          total += r.value.length;
+          if (total > MAX_SUB) { reader.cancel().catch(() => {}); report(url, SUBTITLE, 'istek'); return; }
+        }
+        reportSubtitle(url, new TextDecoder().decode(await new Blob(chunks).arrayBuffer()), 'istek');
+        return;
+      }
+      reader.cancel().catch(() => {});
+      if (subtitleFormat(head.slice(0, MAX_PEEK))) { report(url, SUBTITLE, 'istek'); return; }
+      const kind = playlistKind(head.slice(0, MAX_PEEK));
       if (!kind) return;
       report(url, kind, 'gizli liste');
-      if (kind === 'HLS') handleHls(text, url);
+      if (kind === 'HLS') handleHls(head, url);
     } catch { /* never break the page */ }
   }
 
@@ -215,6 +263,7 @@
       const url = this.responseURL || this.__skUrl;
       if (M3U8_URL_RE.test(url)) { report(url, '', 'istek'); handleHls(xhrText(this), url); return; }
       if (MEDIA_URL_RE.test(url)) { report(url, '', 'istek'); return; }
+      if (SUB_URL_RE.test(url)) { reportSubtitle(url, xhrText(this), 'istek'); return; }
       const ct = this.getResponseHeader('content-type') || '';
       if (NOT_PLAYLIST_CT.test(ct)) return;
       if (this.responseType === 'json') { scanText(JSON.stringify(this.response), 'api yanıtı'); return; }
@@ -223,6 +272,7 @@
         if (text.length <= MAX_JSON) scanText(text, 'api yanıtı');
         return;
       }
+      if (subtitleFormat(text.slice(0, MAX_PEEK))) { reportSubtitle(url, text, 'istek'); return; }
       const kind = playlistKind(text.slice(0, MAX_PEEK));
       if (!kind) return;
       report(url, kind, 'gizli liste'); // ignored by report() when url is blob:
@@ -239,17 +289,43 @@
       if (obj instanceof Blob && obj.size > 0 && obj.size <= MAX_BLOB && !/^(image|font|video|audio)\//i.test(obj.type)) {
         obj.slice(0, MAX_BLOB).text().then(text => {
           if (playlistKind(text.slice(0, MAX_PEEK)) === 'HLS') handleHls(text, blobUrl);
+          else if (subtitleFormat(text.slice(0, MAX_PEEK))) reportSubtitle(blobUrl, text, 'bellek listesi');
         }, () => {});
       }
     } catch { /* ignore */ }
     return blobUrl;
   };
 
+  // .ass renderers (JASSUB, SubtitlesOctopus) hand the file or its address to a
+  // worker, whose own downloads this script can't see.
+  const W = window.Worker;
+  if (W && W.prototype.postMessage) {
+    const origPost = W.prototype.postMessage;
+    W.prototype.postMessage = function (msg) {
+      try {
+        if (msg && typeof msg === 'object' && !(msg instanceof ArrayBuffer)) {
+          for (const [k, v] of Object.entries(msg)) {
+            if (typeof v !== 'string' || !v) continue;
+            if (/^sub(?:Url|File|titleUrl)?$/i.test(k) && /^(https?:|blob:|\/)/i.test(v) && !subtitleFormat(v)) {
+              if (v.startsWith('blob:')) continue; // its content was caught at createObjectURL
+              report(v, SUBTITLE, 'oynatıcı');
+            } else if (v.length <= MAX_SUB && subtitleFormat(v.slice(0, MAX_PEEK))) {
+              report('blob:' + location.origin + '/sub-' + v.length, SUBTITLE, 'bellek listesi', { content: v });
+            }
+          }
+        }
+      } catch { /* ignore */ }
+      return origPost.apply(this, arguments);
+    };
+  }
+
   // ---------- 3. the page's own markup ----------
 
   function scanText(text, how = 'sayfa kodu') {
-    if (!text || !/\.(?:m3u8|mpd|mp4|m4v|webm|mkv|mov)/i.test(text)) return;
+    if (!text || !/\.(?:m3u8|mpd|mp4|m4v|webm|mkv|mov|vtt|srt|ass|ssa)/i.test(text)) return;
     const clean = text.replace(/\\u002[fF]/g, '/').replace(/\\\//g, '/');
+    for (const m of clean.matchAll(TEXT_SUB_RE)) report(m[0], SUBTITLE, how);
+    for (const m of clean.matchAll(REL_SUB_RE)) report(m[1], SUBTITLE, how);
     for (const m of clean.matchAll(TEXT_URL_RE)) report(m[0], '', how);
     for (const m of clean.matchAll(REL_STREAM_RE)) report(m[1], '', how);
   }

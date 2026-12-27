@@ -65,7 +65,12 @@ def playlist_segments(text, base):
 def download(sub, headers):
     """Returns (text, extension) or (None, None)."""
     url = sub.get('url', '')
-    text = fetch_text(url, headers)
+    content = sub.get('content') or ''
+    # The page already downloaded it (with the site's own login): use that text.
+    text = content if content else fetch_text(url, headers)
+    head = text.lstrip('\ufeff').lstrip()[:200]
+    if head.startswith('[Script Info]'):
+        return text, 'ass'
     if text.lstrip().startswith('#EXTM3U'):
         # Subtitle track of an HLS stream: a playlist of small WebVTT pieces.
         segments = playlist_segments(text, url)[:MAX_SEGMENTS]
@@ -107,7 +112,7 @@ def prepare(item, skip_urls=()):
     headers = item.get('headers') or {}
     paths = []
     for n, sub in enumerate((item.get('subtitles') or [])[:MAX_SUBTITLES]):
-        if sub.get('url') in skip_urls:
+        if sub.get('url') and sub.get('url') in skip_urls:
             continue
         try:
             text, ext = download(sub, headers)

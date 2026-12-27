@@ -99,7 +99,15 @@ class Service(xbmc.Monitor):
             payload, count = self.waiting.pop(item_id)
             parts = self.parts.pop(item_id)
             self.seen.pop(item_id, None)
-        payload['playlist'] = ''.join(parts[i] for i in range(count))
+        joined = ''.join(parts[i] for i in range(count))
+        if payload.get('packed'):
+            # the whole item was sent in parts (playlist and subtitle texts)
+            packed = json.loads(joined)
+            if not isinstance(packed, dict) or str(packed.get('id', '')) != item_id:
+                return
+            payload = packed
+        else:
+            payload['playlist'] = joined
         common.stage(payload)
 
     def drop_old(self):

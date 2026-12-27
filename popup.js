@@ -96,6 +96,7 @@ function chip(text, cls = '', title = '') {
 
 function langName(code) {
   const c = String(code || '').toLowerCase().split(/[-_]/)[0];
+  if (c === 'und' || c === 'unk') return t('lang_unknown');
   const map = { tur: 'tr', eng: 'en', ger: 'de', deu: 'de', fre: 'fr', fra: 'fr', spa: 'es', ita: 'it', rus: 'ru', ara: 'ar', jpn: 'ja', kor: 'ko', por: 'pt', dut: 'nl', nld: 'nl' };
   const k = map[c] || c;
   const name = t('lang_' + k);
@@ -252,7 +253,7 @@ async function refreshNow() {
       rpc('Player.GetItem', { playerid: player, properties: ['title', 'file', 'showtitle'] }),
       rpc('Player.GetProperties', {
         playerid: player,
-        properties: ['time', 'totaltime', 'percentage', 'speed', 'subtitleenabled', 'currentsubtitle', 'subtitles', 'currentaudiostream']
+        properties: ['time', 'totaltime', 'percentage', 'speed', 'subtitleenabled', 'currentsubtitle', 'subtitles', 'currentaudiostream', 'audiostreams']
       })
     ]);
     props = pr;
@@ -284,7 +285,8 @@ async function refreshNow() {
 // Off -> first track -> next ... -> last -> off.
 async function cycleSubtitle() {
   const subs = props?.subtitles || [];
-  if (player == null || !subs.length) { setStatus(t('off')); return; }
+  if (player == null) return;
+  if (!subs.length) { setStatus(t('no_subs_kodi')); return; }
   const cur = subs.findIndex(s => s.index === props.currentsubtitle?.index);
   if (!props.subtitleenabled) {
     await rpc('Player.SetSubtitle', { playerid: player, subtitle: subs[0].index, enable: true });
@@ -304,7 +306,12 @@ const ACTIONS = {
   volup: () => rpc('Application.SetVolume', { volume: 'increment' }),
   voldown: () => rpc('Application.SetVolume', { volume: 'decrement' }),
   sub: cycleSubtitle,
-  audio: () => player != null && rpc('Player.SetAudioStream', { playerid: player, stream: 'next' })
+  audio: () => {
+    if (player == null) return;
+    // Kodi answers 'next' with an error when the video has a single audio track
+    if ((props?.audiostreams || []).length < 2) { setStatus(t('one_audio')); return; }
+    return rpc('Player.SetAudioStream', { playerid: player, stream: 'next' });
+  }
 };
 
 async function run(fn) {

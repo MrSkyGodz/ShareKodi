@@ -67,10 +67,14 @@ async function addMedia(tabId, entry) {
 }
 
 // Segmented subtitles arrive as many small .vtt files from one folder: keep one per folder.
+// Other subtitles (one file per language, often from the same API folder) are all kept.
 async function addSubtitle(tabId, entry) {
   const folder = u => u.split(/[?#]/)[0].replace(/[^/]*$/, '');
+  const segment = u => /^https?:/i.test(u) && /\.vtt$/i.test(u.split(/[?#]/)[0]);
   const media = await getMedia();
-  if ((media[tabId] || []).some(m => m.kind === SUBTITLE && folder(m.url) === folder(entry.url))) return;
+  const list = media[tabId] || [];
+  if (segment(entry.url) && !list.some(m => m.url === entry.url) &&
+      list.some(m => m.kind === SUBTITLE && segment(m.url) && folder(m.url) === folder(entry.url))) return;
   return addMedia(tabId, entry);
 }
 
@@ -305,6 +309,12 @@ function splitForRpc(text) {
   return parts;
 }
 
+async function sendParts(id, parts) {
+  for (let index = 0; index < parts.length; index++) {
+    await kodiRpc('JSONRPC.NotifyAll', { sender: 'sharekodi', message: 'stagepart', data: { id, index, text: parts[index] } });
+  }
+}
+
 function versionAtLeast(v, min) {
   const a = String(v || '0').split('.').map(Number), b = min.split('.').map(Number);
   for (let k = 0; k < Math.max(a.length, b.length); k++) {
@@ -329,7 +339,7 @@ async function playViaHelper(tg) {
   const allSubs = media.filter(m => m.kind === SUBTITLE);
   const frameSubs = allSubs.filter(m => m.frameId === tg.frameId);
   const subtitles = (frameSubs.length ? frameSubs : allSubs).slice(-MAX_SUBS_SENT)
-    .map(s => ({ url: s.url, lang: s.lang || '', label: s.label || '' }));
+    .map(s => ({ url: /^https?:/i.test(s.url) ? s.url : '', lang: s.lang || '', label: s.label || '', content: s.content || '' }));
 
   const headers = await buildHeaders(tg.file, tg.referer);
   // The playlist text came from the page, so a page could point its segments at
@@ -346,20 +356,27 @@ async function playViaHelper(tg) {
     playlist: tg.content || '',
     title: tg.title || ''
   };
-  if (utf8Length(JSON.stringify(data)) > STAGE_LIMIT && data.playlist) {
-    // Kodi's JSON-RPC takes at most 64 KB per request: send the playlist in parts
-    // (helper 1.0.1+). An older helper gets the playlist's own address instead.
-    if (versionAtLeast((await helperStatus()).version, '1.0.1')) {
+  if (utf8Length(JSON.stringify(data)) > STAGE_LIMIT) {
+    // Kodi's JSON-RPC takes at most 64 KB per request: send big items in parts.
+    const version = (await helperStatus()).version;
+    if (versionAtLeast(version, '1.0.2')) {
+      // the whole item, packed: playlist and subtitle texts together
+      const parts = splitForRpc(JSON.stringify(data));
+      await sendParts(id, parts);
+      await kodiRpc('JSONRPC.NotifyAll', { sender: 'sharekodi', message: 'stage', data: { id, parts: parts.length, packed: true } });
+      return kodiRpc('Player.Open', { item: { file: `plugin://${HELPER_ID}/?id=${id}` } });
+    }
+    // older helpers: subtitles only by address
+    data.subtitles = data.subtitles.filter(x => x.url).map(x => ({ ...x, content: '' }));
+    if (data.playlist && versionAtLeast(version, '1.0.1')) {
       const parts = splitForRpc(data.playlist);
       data.playlist = '';
       data.parts = parts.length;
-      for (let index = 0; index < parts.length; index++) {
-        await kodiRpc('JSONRPC.NotifyAll', { sender: 'sharekodi', message: 'stagepart', data: { id, index, text: parts[index] } });
-      }
-    } else if (/^https?:/i.test(tg.file)) {
+      await sendParts(id, parts);
+    } else if (data.playlist && /^https?:/i.test(tg.file)) {
       data.playlist = '';
       data.url = tg.file;
-    } else {
+    } else if (data.playlist) {
       throw new Error(t('err_helper_update'));
     }
   }
@@ -576,7 +593,8 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
           note: msg.note || '',
           lang: msg.lang || '',
           label: msg.label || '',
-          content: isSub ? '' : (msg.content || ''),
+          // a subtitle keeps its text: the page fetched it with the site's own login
+          content: msg.content || '',
           t: Date.now()
         };
         return isSub ? addSubtitle(tabId, entry) : addMedia(tabId, entry);
