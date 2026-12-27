@@ -1,0 +1,88 @@
+# ShareKodi
+
+Sayfadaki videoları (iframe içine gömülü olanlar dahil) sağ tıkla Kodi'ye gönderen ve Kodi'yi tarayıcıdan kumanda gibi yöneten Chrome / Edge eklentisi.
+
+Arayüz Türkçe ve İngilizce. Dil, tarayıcının diline göre kendiliğinden seçilir; Ayarlar sayfasının sağ üstündeki **Arayüz dili** kutusundan değiştirilebilir.
+
+## Kurulum
+
+1. Kodi: **Ayarlar → Hizmetler → Kontrol → "HTTP üzerinden uzaktan kontrole izin ver"** seçeneğini aç. Port, kullanıcı adı ve şifreyi not al.
+2. Chrome'da `chrome://extensions` (Edge'de `edge://extensions`) sayfasını aç, **Geliştirici modu**nu aç.
+3. **Paketlenmemiş öğe yükle** → bu klasörü seç.
+4. Kurulumdan sonra **Ayarlar** sayfası açılır. **Ağda otomatik bul → Ara** ile Kodi'yi bul ve **Seç**'e bas, ya da IP adresini elle gir. Kullanıcı adı ve şifreyi girip **Bağlantıyı test et** ile dene.
+
+### Otomatik bulma nasıl çalışır
+
+Tarayıcı eklentileri UPnP/mDNS (UDP) sorgusu gönderemediği için arama HTTP üzerinden yapılır:
+
+1. Önce bilinen cihaz adları denenir: `kodi.local`, `libreelec.local`, `coreelec.local`, `osmc.local`.
+2. Sonra ağ taranır: yazdığın ağ (ör. `192.168.1`), kayıtlı IP'nin ağı ve yaygın ev ağları (`192.168.1.x`, `192.168.0.x`, `192.168.178.x`, `10.0.0.x` ...). Her adreste porttaki `/jsonrpc` yoklanır. Kodi bulunan ilk ağda tarama durur.
+
+Port alanındaki port taranır (varsayılan 8080). Ağın listede yoksa ilk üç bölümünü (ör. `192.168.43`) kutuya yaz. Windows'ta `ipconfig` komutundaki "IPv4 Address" satırı bunu gösterir.
+
+## Kullanım
+
+- Videoyu tarayıcıda **bir kez oynatmaya başlat**: eklenti video kaynağını ağ trafiğinden yakalar. Araç çubuğundaki simgede bulunan kaynak sayısı görünür.
+- Videonun üstüne veya sayfaya sağ tıkla → **Kodi'ye gönder**.
+- Ya da eklenti simgesine tıkla: bulunan tüm kaynaklar listelenir, istediğini **Gönder** ile yolla.
+- `.m3u8` / `.mp4` / YouTube bağlantılarında sağ tık → **Bağlantıyı Kodi'ye gönder**.
+
+### Kumanda
+
+Eklenti simgesine tıklayınca açılan pencerede iki sekme var: **Videolar** ve **Kumanda**. Pencere en son açık bıraktığın sekmeyle açılır.
+
+- **Şu an oynayan:** Videonun adı, süre çubuğu (tıklayınca o noktaya atlar) ve oynayan adresi kopyalama düğmesi.
+- **Yön tuşları ve OK**, köşelerde **Geri**, **Ana menü**, **Menü**, **Bilgi**.
+- **30 sn geri / Oynat-Duraklat / Durdur / 30 sn ileri**, ses kısma-açma ve sessiz.
+- **Altyazı** düğmesi Kodi'deki altyazılar arasında sırayla geçer, en sonda kapatır. **Ses dili** düğmesi bir sonraki ses kanalına geçer.
+- **Yazı kutusu:** Kodi'de bir arama ya da metin kutusu açıkken yazdığın metin oraya gider. Kutuya bir video bağlantısı yapıştırırsan düğme **Oynat**'a döner ve video Kodi'de açılır. Pano düğmesi panodaki metni kutuya yapıştırır.
+- **Klavye:** Kumanda sekmesi açıkken oklar, Enter (OK), Backspace (geri), boşluk (oynat/duraklat), + ve − (ses), `[` `]` (30 sn), M (sessiz), S (altyazı), A (ses dili), X (durdur), H (ana menü), C (menü), I (bilgi).
+
+Kumanda yalnızca bu işler için gereken Kodi komutlarını gönderebilir; başka bir komut eklentinin arka planında reddedilir.
+
+### Video nasıl bulunuyor
+
+Eklenti iki yoldan arar ve bulduklarını açılır pencerede kaynağıyla birlikte listeler:
+
+- **ağ**: tarayıcının indirdiği `.m3u8`, `.mpd`, `.mp4` ... adresleri ve içerik türü oynatma listesi olan yanıtlar.
+- **Sayfanın içinden** (her çerçevede çalışan bir betik):
+  - **gizli liste**: uzantısı olmayan ya da `.txt` gibi görünen ama içeriği `#EXTM3U` / `<MPD` ile başlayan yanıtlar
+  - **api yanıtı**: sitenin JSON yanıtlarında geçen video adresleri
+  - **oynatıcı**: `<video>` / `<source>` adresleri ve `data-...` öznitelikleri, henüz oynatılmamış olsalar da
+  - **sayfa kodu**: `og:video` etiketleri, oynatıcı ayarları ve JSON-LD içindeki adresler
+  - **bellek listesi**: sayfanın yalnızca bellekte (`blob:`) oluşturduğu HLS ana listesi. İçindeki en yüksek kalitenin gerçek adresi gönderilir. Ses ayrı bir parçadaysa listede uyarı çıkar: bu durumda Kodi'de ses olmayabilir. Parça listesinin kendisi de yalnızca bellekteyse Kodi'nin açabileceği bir adres yoktur; bu durum desteklenmez.
+  - **Altyazı**: `<track>` altyazıları, HLS listesinde tanımlı altyazı kanalları ve indirilen `.vtt`/`.srt` dosyaları. Listede dilleriyle görünür ve kopyalanabilir. Kodi'nin uzaktan kontrol arayüzü internetteki bir altyazı dosyasını yükletmediği için bunlar Kodi'ye gönderilemez.
+
+### Ses ve altyazı dili
+
+Ayarlar'da **Ses dili** ve **Altyazı** seçilirse, video Kodi'de açıldıktan sonra eklenti Kodi'nin gördüğü kanallar arasından bu dilleri seçer ve bir bildirim gösterir. "Ses zaten altyazı dilindeyse altyazıyı kapat" seçeneği açıksa, örneğin Türkçe dublajlı bir videoda Türkçe altyazı açılmaz.
+
+Kodi'de altyazı "None" görünüyorsa Kodi o videoda hiç altyazı kanalı görmüyor demektir: altyazı ayrı bir dosyadadır ya da HLS içindeki WebVTT kanalıdır. Kodi'nin standart oynatıcısı bu tür kanalları çoğu zaman okumaz. Bu durumda dil seçimi de bir şey değiştiremez.
+
+Gönderirken eklenti, Kodi'nin `adres|Referer=...&User-Agent=...` biçimini kullanarak tarayıcının gönderdiği Referer ve User-Agent bilgilerini de ekler.
+
+## Kodi yardımcısı (isteğe bağlı)
+
+Kodi'ye bir kereliğine kurulan küçük bir eklenti: `dist/plugin.video.sharekodi-1.0.0.zip`. Kurulmazsa her şey yine çalışır; kurulursa şunlar da olur:
+
+- Sayfada bulunan altyazılar (`.vtt`, `.srt`, HLS altyazı listeleri) videoyla birlikte Kodi'ye gider ve Kodi'nin altyazı menüsünde görünür.
+- Yalnızca tarayıcının belleğinde duran oynatma listeleri ve sesi ayrı parçada gelen akışlar oynatılır.
+- Referer ve çerez gibi başlıklar videonun tüm parçalarına eklenir.
+
+Kurulum: zip dosyasını Kodi'nin erişebildiği bir yere koy (USB, ağ paylaşımı). Kodi'de **Ayarlar → Sistem → Eklentiler → Bilinmeyen kaynaklar**'ı aç, sonra **Eklentiler → Zip dosyasından yükle** ile zip'i seç. Eklentinin Ayarlar sayfası yardımcının kurulu olup olmadığını gösterir.
+
+Zip'i yeniden oluşturmak için: `python tools/build_kodi_zip.py`
+
+## Giriş gerektiren siteler
+
+Kodi videoyu kendisi indirir ve tarayıcıdaki oturumunu bilmez.
+
+- Video adresinde token varsa (çoğu sitede böyledir) ek bir şey gerekmez.
+- Site videoyu oturum çerezine bakarak veriyorsa, Ayarlar'daki **"oturum çerezlerini Kodi'ye ilet"** seçeneğini aç. Çerezler yerel ağda şifresiz HTTP ile Kodi'ye gider ve Kodi'nin kayıt dosyasına düşebilir. Yalnızca kendi ağındaki kendi Kodi'n için kullan.
+
+## Sınırlar
+
+- **DRM'li içerik** (Netflix, Disney+, beIN gibi Widevine korumalı akışlar) bu yolla oynatılamaz.
+- **Süreli adresler** birkaç dakika veya saat sonra geçersiz olur. Gönderim anında taze olduğu için oynatma genelde başlar, ama sonradan tekrar açılamayabilir.
+- **YouTube** için Kodi'de *YouTube* eklentisi kurulu olmalı. YouTube oynatıcısında ilk sağ tık YouTube'un kendi menüsünü açar; ikinci sağ tık tarayıcının menüsünü getirir.
+- Yalnızca `blob:` adresi görünen videolarda (MSE kullanan oynatıcılar) eklenti, aynı iframe'de yakalanan `.m3u8` / `.mpd` adresini gönderir. Hiçbiri yakalanmadıysa videoyu oynatıp tekrar dene.

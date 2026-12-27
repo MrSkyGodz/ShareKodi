@@ -1,0 +1,308 @@
+// ShareKodi options: Kodi connection (with network discovery), helper add-on status,
+// audio / subtitle language, cookies and interface language. Everything saves on change.
+const $ = id => document.getElementById(id);
+const DEFAULTS = {
+  host: '', port: 8080, user: 'kodi', pass: '', sendCookies: false,
+  audioLang: '', subLang: '', subOnlyIfForeign: true, uiLang: '', https: false
+};
+// Same codes as LANGS in background.js.
+const LANG_CODES = ['tr', 'en', 'de', 'fr', 'es', 'it', 'ru', 'ar', 'ja', 'ko', 'pt', 'nl'];
+
+let toastTimer = null;
+function toast(text) {
+  clearTimeout(toastTimer);
+  $('toast').textContent = text;
+  $('toast').classList.add('show');
+  toastTimer = setTimeout(() => $('toast').classList.remove('show'), 2200);
+}
+
+function setResult(text, kind = '') {
+  $('testResult').textContent = text;
+  $('testResult').className = 'result ' + kind;
+}
+
+async function msg(o) {
+  return (await chrome.runtime.sendMessage(o)) || { ok: false, error: t('err_unknown') };
+}
+
+// ---------- selects (rebuilt when the interface language changes) ----------
+
+function fillSelects(s) {
+  const fill = (select, first, value) => {
+    select.textContent = '';
+    for (const [v, text] of first) select.add(new Option(text, v));
+    for (const c of LANG_CODES) select.add(new Option(t('lang_' + c), c));
+    select.value = value;
+  };
+  fill($('audioLang'), [['', t('opt_keep')]], s.audioLang);
+  fill($('subLang'), [['', t('opt_keep')], ['off', t('opt_sub_off')]], s.subLang);
+
+  const ui = $('uiLang');
+  ui.textContent = '';
+  ui.add(new Option(t('opt_ui_auto', { l: browserLang() === 'tr' ? 'Türkçe' : 'English' }), ''));
+  ui.add(new Option(t('opt_ui_tr'), 'tr'));
+  ui.add(new Option(t('opt_ui_en'), 'en'));
+  ui.value = s.uiLang;
+}
+
+// ---------- load / save ----------
+
+async function load() {
+  const s = await chrome.storage.sync.get(DEFAULTS);
+  $('host').value = s.host;
+  $('port').value = s.port;
+  $('user').value = s.user;
+  $('pass').value = s.pass;
+  $('https').checked = s.https;
+  $('sendCookies').checked = s.sendCookies;
+  $('subOnlyIfForeign').checked = s.subOnlyIfForeign;
+  fillSelects(s);
+  return s;
+}
+
+async function save() {
+  // Accept "http://192.168.1.50:8080/" too: keep only the host part (an https:// address turns HTTPS on).
+  const typed = $('host').value.trim();
+  if (/^https:\/\//i.test(typed)) $('https').checked = true;
+  else if (/^http:\/\//i.test(typed)) $('https').checked = false;
+  let host = $('host').value.trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
+  let port = Number($('port').value) || 8080;
+  const m = host.match(/^(.+):(\d+)$/);
+  if (m) { host = m[1]; port = Number(m[2]); }
+  $('host').value = host;
+  $('port').value = port;
+
+  await chrome.storage.sync.set({
+    host,
+    port,
+    user: $('user').value.trim(),
+    pass: $('pass').value,
+    https: $('https').checked,
+    sendCookies: $('sendCookies').checked,
+    audioLang: $('audioLang').value,
+    subLang: $('subLang').value,
+    subOnlyIfForeign: $('subOnlyIfForeign').checked,
+    uiLang: $('uiLang').value
+  });
+}
+
+// ---------- connection test and helper status ----------
+
+let testSeq = 0;
+
+async function testConnection({ quiet = false } = {}) {
+  const seq = ++testSeq;
+  if (!$('host').value.trim()) {
+    $('connPill').textContent = '';
+    return;
+  }
+  if (!quiet) setResult(t('opt_testing'));
+  const res = await msg({ type: 'rpc', method: 'XBMC.GetInfoLabels', params: { labels: ['System.FriendlyName'] } });
+  if (seq !== testSeq) return; // a newer test started meanwhile
+  if (res.ok) {
+    const name = res.result?.['System.FriendlyName'] || $('host').value;
+    if (!quiet) setResult(t('opt_test_ok', { name }), 'ok');
+    $('connPill').textContent = name;
+    $('connPill').className = 'pill on';
+    showHelper();
+  } else {
+    const certProblem = $('https').checked &&
+      res.error === t('err_unreachable_https', { host: `${$('host').value}:${$('port').value}` });
+    if (!quiet || certProblem) {
+      setResult(res.error, 'error');
+      if (certProblem) {
+        // one click to the page where the browser asks to trust Kodi's own certificate
+        const a = document.createElement('a');
+        a.href = `https://${$('host').value}:${$('port').value}/`;
+        a.target = '_blank';
+        a.textContent = t('opt_cert_open');
+        $('testResult').append(' ', a);
+      }
+    }
+    if (quiet && !certProblem) setResult('');
+    $('connPill').textContent = t('conn_off');
+    $('connPill').className = 'pill off';
+  }
+}
+
+async function showHelper() {
+  const res = await msg({ type: 'helper' });
+  const h = res.ok ? res.result : {};
+  $('helperStatus').textContent = h.enabled ? t('opt_helper_on', { v: h.version })
+    : h.installed ? t('opt_helper_disabled') : t('opt_helper_missing');
+  $('helperPill').textContent = h.enabled ? 'v' + h.version : '';
+  $('helperPill').className = h.enabled ? 'pill on' : 'pill';
+  $('helperSteps').classList.toggle('done', !!h.enabled);
+}
+
+// ---------- network discovery ----------
+// Browsers can't send UDP (SSDP / mDNS queries), so discovery is HTTP probing:
+// first the usual hostnames of Kodi boxes, then a /24 subnet scan of POST /jsonrpc.
+
+const HOSTNAMES = ['kodi.local', 'libreelec.local', 'coreelec.local', 'osmc.local', 'kodi', 'libreelec', 'coreelec', 'osmc'];
+const COMMON_SUBNETS = ['192.168.1', '192.168.0', '192.168.2', '192.168.178', '192.168.100', '192.168.50', '192.168.88', '10.0.0', '10.0.1', '172.16.0'];
+const SUBNET_RE = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
+const PROBE_TIMEOUT = 1500;
+const CONCURRENCY = 64;
+
+let scanning = false;
+let stopRequested = false;
+
+// Returns {host, port, open} if a Kodi answers there, else null.
+// open: true = it answered "pong" (no password set in Kodi),
+//       false = it asks for a password (realm "XBMC"/"Kodi"). The password is never sent while scanning.
+async function probe(host, port, scheme = 'http') {
+  try {
+    const headers = { 'Content-Type': 'application/json' };
+    const res = await fetch(`${scheme}://${host}:${port}/jsonrpc`, {
+      method: 'POST',
+      credentials: 'omit', // never pops a browser login dialog on 401
+      headers,
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'JSONRPC.Ping' }),
+      signal: AbortSignal.timeout(PROBE_TIMEOUT)
+    });
+    if (res.status === 401) {
+      return /xbmc|kodi/i.test(res.headers.get('www-authenticate') || '') ? { host, port, open: false } : null;
+    }
+    if (!res.ok) return null;
+    const json = await res.json().catch(() => null);
+    return json?.result === 'pong' ? { host, port, open: true } : null;
+  } catch {
+    return null;
+  }
+}
+
+async function runPool(items, worker, onProgress) {
+  let next = 0;
+  let done = 0;
+  const found = [];
+  const lanes = Array.from({ length: Math.min(CONCURRENCY, items.length) }, async () => {
+    while (next < items.length && !stopRequested) {
+      const r = await worker(items[next++]);
+      if (r) found.push(r);
+      onProgress(++done);
+    }
+  });
+  await Promise.all(lanes);
+  return found;
+}
+
+function subnetsToScan(typed, savedHost) {
+  const list = [];
+  const add = s => { if (SUBNET_RE.test(s) && !list.includes(s)) list.push(s); };
+  add(typed.trim().replace(/\.$/, '').split('.').slice(0, 3).join('.'));
+  const m = savedHost.match(/^(\d{1,3}\.\d{1,3}\.\d{1,3})\.\d{1,3}$/);
+  if (m) add(m[1]);
+  COMMON_SUBNETS.forEach(add);
+  return list;
+}
+
+function showFound(results) {
+  const ul = $('found');
+  ul.textContent = '';
+  for (const r of results) {
+    const li = document.createElement('li');
+    const addr = document.createElement('span');
+    addr.className = 'addr';
+    addr.textContent = `${r.host}:${r.port}`;
+    const state = document.createElement('span');
+    state.className = r.open ? 'state-ok' : 'state-lock';
+    state.textContent = r.open ? t('opt_found_open') : t('opt_found_locked');
+    addr.append(state);
+    const pick = document.createElement('button');
+    pick.className = 'btn small';
+    pick.textContent = t('opt_pick');
+    pick.onclick = async () => {
+      $('host').value = r.host;
+      $('port').value = r.port;
+      await save();
+      if (r.open) {
+        toast(t('opt_picked_open', { host: r.host }));
+        testConnection();
+      } else if ($('pass').value) {
+        testConnection();
+      } else {
+        setResult(t('opt_picked_locked', { host: r.host }));
+        $('pass').focus();
+      }
+    };
+    li.append(addr, pick);
+    ul.append(li);
+  }
+}
+
+async function scan() {
+  scanning = true;
+  stopRequested = false;
+  $('scan').disabled = true;
+  $('stop').hidden = false;
+  $('found').textContent = '';
+
+  const port = Number($('port').value) || 8080;
+  const scheme = $('https').checked ? 'https' : 'http';
+  const say = text => { $('scanStatus').textContent = text; };
+  const results = [];
+  const seen = new Set();
+  const collect = list => {
+    for (const r of list) if (!seen.has(r.host)) { seen.add(r.host); results.push(r); }
+    showFound(results);
+  };
+
+  say(t('opt_scan_names'));
+  collect(await runPool(HOSTNAMES, h => probe(h, port, scheme), () => {}));
+
+  for (const net of subnetsToScan($('subnet').value, $('host').value)) {
+    if (stopRequested) break;
+    const hosts = Array.from({ length: 254 }, (_, i) => `${net}.${i + 1}`);
+    const found = await runPool(hosts, h => probe(h, port, scheme), n => say(t('opt_scan_net', { net, port, n })));
+    collect(found);
+    if (found.length) break; // this is our network, no need to try the others
+  }
+
+  if (stopRequested) say(t('opt_scan_stopped'));
+  else if (results.length) say(t('opt_scan_found', { n: results.length }));
+  else say(t(scheme === 'https' ? 'opt_scan_none_https' : 'opt_scan_none', { port }));
+
+  scanning = false;
+  $('scan').disabled = false;
+  $('stop').hidden = true;
+}
+
+// ---------- start ----------
+
+async function init() {
+  await initI18n();
+  applyI18n();
+  const s = await load();
+
+  // Save on every change; connection fields also re-test quietly.
+  for (const id of ['host', 'port', 'user', 'pass', 'https']) {
+    $(id).addEventListener('change', async () => {
+      await save();
+      toast(t('opt_saved'));
+      testConnection({ quiet: true });
+    });
+  }
+  for (const id of ['audioLang', 'subLang', 'subOnlyIfForeign', 'sendCookies']) {
+    $(id).addEventListener('change', async () => { await save(); toast(t('opt_saved')); });
+  }
+  $('uiLang').addEventListener('change', async () => {
+    await save();
+    I18N_LANG = resolveLang($('uiLang').value);
+    document.documentElement.lang = I18N_LANG;
+    applyI18n();
+    fillSelects(await chrome.storage.sync.get(DEFAULTS));
+    $('connPill').textContent = '';
+    testConnection({ quiet: true });
+    toast(t('opt_saved'));
+  });
+
+  $('test').onclick = async () => { await save(); testConnection(); };
+  $('scan').onclick = () => { if (!scanning) scan(); };
+  $('stop').onclick = () => { stopRequested = true; };
+  $('subnet').addEventListener('keydown', e => { if (e.key === 'Enter' && !scanning) scan(); });
+
+  if (s.host) testConnection({ quiet: true });
+}
+
+init();

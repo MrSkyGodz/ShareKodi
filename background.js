@@ -1,0 +1,530 @@
+// ShareKodi — background service worker (Manifest V3)
+//
+// 1) Watches network traffic of every tab (iframes included) and records
+//    video sources: HLS (.m3u8), DASH (.mpd) and plain files (.mp4 ...).
+// 2) On right click, picks the best source and sends it to Kodi via JSON-RPC
+//    (Player.Open), with Referer / User-Agent appended in Kodi's "url|headers" form.
+// 3) Once Kodi plays, picks the preferred audio / subtitle language (options page).
+// 4) Relays remote-control commands from the popup (a fixed list of JSON-RPC methods).
+
+importScripts('i18n.js');
+const i18nReady = initI18n();
+
+const MENU_MAIN = 'sharekodi-send';
+const MENU_LINK = 'sharekodi-link';
+const MAX_PER_TAB = 30;
+const UA = navigator.userAgent;
+
+const STREAM_RE = /\.(m3u8|mpd)(?:[?#]|$)/i;
+const FILE_RE = /\.(mp4|m4v|webm|mkv|mov|flv|mp3|m4a|ogg)(?:[?#]|$)/i;
+// Segments, subtitles, keys and YouTube's MSE fragments are useless on their own.
+const SKIP_RE = /\.(ts|m4s|aac|vtt|srt|key|jpe?g|png|gif|webp)(?:[?#]|$)|googlevideo\.com\/videoplayback/i;
+const STREAM_CT_RE = /mpegurl|dash\+xml/i;
+const SUB_RE = /\.(vtt|srt|ass|ssa|ttml|dfxp)(?:[?#]|$)/i;
+const SUBTITLE = 'Altyazı';
+
+const LINK_PATTERNS = [
+  '*://*.youtube.com/*', '*://youtu.be/*', '*://*.youtube-nocookie.com/*',
+  '*://*/*.m3u8*', '*://*/*.mpd*', '*://*/*.mp4*', '*://*/*.m4v*',
+  '*://*/*.webm*', '*://*/*.mkv*', '*://*/*.mov*'
+];
+
+// ---------- detected media, per tab (kept in storage.session so it survives worker restarts) ----------
+
+let mediaPromise = null;
+let saveTimer = null;
+
+function getMedia() {
+  mediaPromise ??= chrome.storage.session.get('media').then(r => r.media || {});
+  return mediaPromise;
+}
+
+function scheduleSave(media) {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => chrome.storage.session.set({ media }).catch(() => { /* quota: memory copy still works */ }), 250);
+}
+
+function setBadge(tabId, count) {
+  chrome.action.setBadgeText({ tabId, text: count ? String(count) : '' }).catch(() => {});
+}
+
+async function addMedia(tabId, entry) {
+  const media = await getMedia();
+  const list = (media[tabId] ||= []);
+  const existing = list.find(m => m.url === entry.url);
+  if (existing) {
+    // Same address seen again, now with the playlist text from memory: keep that.
+    if (entry.content && !existing.content) {
+      Object.assign(existing, { content: entry.content, how: entry.how, note: entry.note || existing.note });
+      scheduleSave(media);
+    }
+    return;
+  }
+  list.push(entry);
+  if (list.length > MAX_PER_TAB) list.shift();
+  scheduleSave(media);
+  setBadge(tabId, list.length);
+}
+
+// Segmented subtitles arrive as many small .vtt files from one folder: keep one per folder.
+async function addSubtitle(tabId, entry) {
+  const folder = u => u.split(/[?#]/)[0].replace(/[^/]*$/, '');
+  const media = await getMedia();
+  if ((media[tabId] || []).some(m => m.kind === SUBTITLE && folder(m.url) === folder(entry.url))) return;
+  return addMedia(tabId, entry);
+}
+
+async function clearTab(tabId) {
+  const media = await getMedia();
+  if (!media[tabId]) return;
+  delete media[tabId];
+  scheduleSave(media);
+  setBadge(tabId, 0);
+}
+
+function headerValue(headers, name) {
+  return headers?.find(h => h.name.toLowerCase() === name)?.value || '';
+}
+
+function originReferer(initiator) {
+  return initiator && initiator !== 'null' ? initiator + '/' : '';
+}
+
+function kindOf(url, contentType = '') {
+  if (/\.m3u8/i.test(url) || /mpegurl/i.test(contentType)) return 'HLS';
+  if (/\.mpd/i.test(url) || /dash\+xml/i.test(contentType)) return 'DASH';
+  return 'Dosya';
+}
+
+const HTTP_URLS = { urls: ['http://*/*', 'https://*/*'] };
+
+// Requests whose URL looks like media: we also get the exact Referer the browser sent.
+chrome.webRequest.onSendHeaders.addListener(d => {
+  if (d.tabId < 0) return;
+  if (d.type === 'main_frame') { clearTab(d.tabId); return; }
+  if (SUB_RE.test(d.url)) {
+    addSubtitle(d.tabId, {
+      url: d.url, kind: SUBTITLE, frameId: d.frameId, how: 'ağ', t: Date.now(),
+      referer: headerValue(d.requestHeaders, 'referer') || originReferer(d.initiator)
+    });
+    return;
+  }
+  if (SKIP_RE.test(d.url)) return;
+  if (!STREAM_RE.test(d.url) && !FILE_RE.test(d.url) && d.type !== 'media') return;
+  addMedia(d.tabId, {
+    url: d.url,
+    kind: kindOf(d.url),
+    frameId: d.frameId,
+    referer: headerValue(d.requestHeaders, 'referer') || originReferer(d.initiator),
+    how: 'ağ',
+    t: Date.now()
+  });
+}, HTTP_URLS, ['requestHeaders', 'extraHeaders']);
+
+// Playlists served without an extension (e.g. /api/stream?id=42) are caught by Content-Type.
+chrome.webRequest.onHeadersReceived.addListener(d => {
+  if (d.tabId < 0 || STREAM_RE.test(d.url)) return;
+  const ct = headerValue(d.responseHeaders, 'content-type');
+  if (!STREAM_CT_RE.test(ct)) return;
+  addMedia(d.tabId, {
+    url: d.url,
+    kind: kindOf(d.url, ct),
+    frameId: d.frameId,
+    referer: originReferer(d.initiator),
+    how: 'ağ',
+    t: Date.now()
+  });
+}, HTTP_URLS, ['responseHeaders']);
+
+chrome.tabs.onRemoved.addListener(tabId => clearTab(tabId));
+
+// ---------- choosing what to send ----------
+
+function youtubeId(url) {
+  try {
+    const u = new URL(url);
+    const host = u.hostname.replace(/^(www|m)\./, '');
+    if (host === 'youtu.be') return u.pathname.slice(1, 12) || null;
+    if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+      if (u.pathname === '/watch') return u.searchParams.get('v');
+      return u.pathname.match(/^\/(?:embed|shorts|live|v)\/([\w-]{11})/)?.[1] || null;
+    }
+  } catch { /* not a URL */ }
+  return null;
+}
+
+// What to play. entry: the detected media record, when there is one
+// (carries kind, frameId and, for playlists from memory, the playlist text).
+function target(url, referer, entry = null, tabId = null) {
+  const id = youtubeId(url);
+  if (id) return { file: `plugin://plugin.video.youtube/play/?video_id=${id}`, label: `YouTube: ${id}` };
+  return {
+    file: url,
+    referer,
+    label: url.startsWith('blob:') ? t('memory_label') : url,
+    kind: entry?.kind || kindOf(url),
+    content: entry?.content || '',
+    frameId: entry?.frameId ?? null,
+    tabId
+  };
+}
+
+// Prefer sources from the frame that was right-clicked; streams (HLS/DASH) over files;
+// within a kind, the earliest one (an HLS master playlist is fetched before its variants).
+// Playlists that exist only in memory are usable only through the Kodi helper.
+function pickBest(all, frameId, helper = false) {
+  const list = all.filter(m => m.kind !== SUBTITLE && (helper || /^https?:/i.test(m.url)));
+  const inFrame = list.filter(m => m.frameId === frameId);
+  const pool = inFrame.length ? inFrame : list;
+  return pool.find(m => m.kind !== 'Dosya') || pool[0] || null;
+}
+
+async function resolve(info, tab, helper) {
+  const list = (await getMedia())[tab?.id] || [];
+  const known = url => list.find(m => m.url === url) || null;
+
+  if (info.menuItemId === MENU_LINK) return target(info.linkUrl, info.pageUrl, known(info.linkUrl), tab?.id);
+
+  const frameRef = info.frameUrl || info.pageUrl || '';
+  if (info.srcUrl && /^https?:/i.test(info.srcUrl)) {
+    return target(info.srcUrl, frameRef, known(info.srcUrl) || { frameId: info.frameId }, tab?.id);
+  }
+
+  for (const u of [info.frameUrl, info.pageUrl]) {
+    if (youtubeId(u)) return target(u);
+  }
+
+  const best = pickBest(list, info.frameId, helper);
+  return best ? target(best.url, best.referer, best, tab?.id) : null;
+}
+
+// ---------- Kodi ----------
+
+// For sites behind a login: the browser's cookies for the video URL, so Kodi can
+// fetch it as the signed-in user. Only when the user turned it on in the options.
+async function cookieHeader(url) {
+  const { sendCookies } = await chrome.storage.sync.get({ sendCookies: false });
+  if (!sendCookies) return '';
+  const cookies = await chrome.cookies.getAll({ url }).catch(() => []);
+  return cookies.map(c => `${c.name}=${c.value}`).join('; ');
+}
+
+async function buildHeaders(url, referer) {
+  const headers = { 'User-Agent': UA };
+  if (referer) {
+    headers.Referer = referer;
+    try { headers.Origin = new URL(referer).origin; } catch { /* ignore */ }
+  }
+  if (/^https?:/i.test(url)) {
+    const cookie = await cookieHeader(url);
+    if (cookie) headers.Cookie = cookie;
+  }
+  return headers;
+}
+
+async function kodiFile({ file, referer }) {
+  if (file.startsWith('plugin://')) return file;
+  const headers = await buildHeaders(file, referer);
+  return file + '|' + Object.entries(headers)
+    .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
+    .join('&');
+}
+
+function base64(text) {
+  return btoa(String.fromCharCode(...new TextEncoder().encode(text)));
+}
+
+async function kodiRpc(method, params) {
+  const s = await chrome.storage.sync.get({ host: '', port: 8080, user: 'kodi', pass: '', https: false });
+  if (!s.host) throw new Error(t('err_no_host'));
+
+  const headers = { 'Content-Type': 'application/json' };
+  if (s.user || s.pass) headers.Authorization = 'Basic ' + base64(`${s.user}:${s.pass}`);
+
+  let res;
+  try {
+    res = await fetch(`${s.https ? 'https' : 'http'}://${s.host}:${s.port}/jsonrpc`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+      signal: AbortSignal.timeout(6000)
+    });
+  } catch {
+    // HTTPS: Kodi's certificate is self-signed, so the browser refuses it until the user accepts it once.
+    throw new Error(t(s.https ? 'err_unreachable_https' : 'err_unreachable', { host: `${s.host}:${s.port}` }));
+  }
+  if (res.status === 401) throw new Error(t('err_auth'));
+  if (!res.ok) throw new Error(t('err_http', { status: res.status }));
+  const json = await res.json();
+  if (json.error) throw new Error(json.error.message || t('err_kodi'));
+  return json.result;
+}
+
+// ---------- Kodi helper add-on (plugin.video.sharekodi), optional ----------
+
+const HELPER_ID = 'plugin.video.sharekodi';
+
+// { installed, enabled, version }. Any error (old Kodi, add-on missing) means "not there".
+async function helperStatus() {
+  try {
+    const r = await kodiRpc('Addons.GetAddonDetails', { addonid: HELPER_ID, properties: ['enabled', 'version'] });
+    return { installed: true, enabled: !!r?.addon?.enabled, version: r?.addon?.version || '' };
+  } catch {
+    return { installed: false, enabled: false, version: '' };
+  }
+}
+
+async function helperReady() {
+  return (await helperStatus()).enabled;
+}
+
+const MAX_SUBS_SENT = 8;
+
+// Hands everything to the helper through Kodi's own JSON-RPC, then plays its plugin URL.
+// True when every absolute address in the playlist is on the same host as `url`.
+function sameHostOnly(text, url) {
+  let host;
+  try { host = new URL(url).host; } catch { return false; }
+  if (!host) return false;
+  for (const m of text.matchAll(/https?:\/\/[^\s"'<>]+/gi)) {
+    try { if (new URL(m[0]).host !== host) return false; } catch { return false; }
+  }
+  return true;
+}
+
+async function playViaHelper(tg) {
+  const media = tg.tabId != null ? (await getMedia())[tg.tabId] || [] : [];
+  const allSubs = media.filter(m => m.kind === SUBTITLE);
+  const frameSubs = allSubs.filter(m => m.frameId === tg.frameId);
+  const subtitles = (frameSubs.length ? frameSubs : allSubs).slice(-MAX_SUBS_SENT)
+    .map(s => ({ url: s.url, lang: s.lang || '', label: s.label || '' }));
+
+  const headers = await buildHeaders(tg.file, tg.referer);
+  // The playlist text came from the page, so a page could point its segments at
+  // another site. The helper sends these headers with every segment: no cookies then.
+  if (tg.content && headers.Cookie && !sameHostOnly(tg.content, tg.file)) delete headers.Cookie;
+
+  const id = crypto.randomUUID().replace(/-/g, '');
+  const data = {
+    id,
+    url: tg.content ? '' : tg.file,
+    kind: { HLS: 'hls', DASH: 'dash' }[tg.kind] || 'file',
+    headers,
+    subtitles,
+    playlist: tg.content || '',
+    title: tg.title || ''
+  };
+  await kodiRpc('JSONRPC.NotifyAll', { sender: 'sharekodi', message: 'stage', data });
+  return kodiRpc('Player.Open', { item: { file: `plugin://${HELPER_ID}/?id=${id}` } });
+}
+
+async function playOnKodi(tg, helper) {
+  let result;
+  if (tg.file.startsWith('plugin://')) {
+    result = await kodiRpc('Player.Open', { item: { file: tg.file } });
+  } else if (helper ?? await helperReady()) {
+    result = await playViaHelper(tg);
+  } else {
+    if (!/^https?:/i.test(tg.file)) throw new Error(t('need_helper'));
+    result = await kodiRpc('Player.Open', { item: { file: await kodiFile(tg) } });
+  }
+  applyLanguagePrefs().catch(() => { /* best effort */ });
+  return result;
+}
+
+// ---------- audio / subtitle language ----------
+
+// codes: what Kodi puts in stream.language (ISO 639-1/2); names: what may appear in stream.name.
+const LANGS = {
+  tr: { codes: ['tr', 'tur'], names: ['türkçe', 'turkish', 'turkce'] },
+  en: { codes: ['en', 'eng'], names: ['english', 'ingilizce'] },
+  de: { codes: ['de', 'ger', 'deu'], names: ['deutsch', 'german', 'almanca'] },
+  fr: { codes: ['fr', 'fre', 'fra'], names: ['français', 'francais', 'french', 'fransızca'] },
+  es: { codes: ['es', 'spa'], names: ['español', 'espanol', 'spanish', 'ispanyolca'] },
+  it: { codes: ['it', 'ita'], names: ['italiano', 'italian', 'italyanca'] },
+  ru: { codes: ['ru', 'rus'], names: ['русский', 'russian', 'rusça'] },
+  ar: { codes: ['ar', 'ara'], names: ['العربية', 'arabic', 'arapça'] },
+  ja: { codes: ['ja', 'jpn'], names: ['日本語', 'japanese', 'japonca'] },
+  ko: { codes: ['ko', 'kor'], names: ['한국어', 'korean', 'korece'] },
+  pt: { codes: ['pt', 'por'], names: ['português', 'portugues', 'portuguese', 'portekizce'] },
+  nl: { codes: ['nl', 'dut', 'nld'], names: ['nederlands', 'dutch', 'felemenkçe'] }
+};
+
+function matchesLang(stream, code) {
+  const l = LANGS[code];
+  if (!l || !stream) return false;
+  const lang = String(stream.language || '').toLowerCase().split(/[-_]/)[0];
+  if (l.codes.includes(lang)) return true;
+  const name = String(stream.name || '').toLocaleLowerCase('tr');
+  return l.names.some(n => name.includes(n));
+}
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// Kodi needs a moment to open the stream before its audio / subtitle tracks are known.
+async function waitForStreams(timeoutMs = 25000) {
+  const until = Date.now() + timeoutMs;
+  while (Date.now() < until) {
+    await sleep(1000);
+    try {
+      const players = await kodiRpc('Player.GetActivePlayers');
+      const video = (players || []).find(p => p.type === 'video');
+      if (!video) continue;
+      const props = await kodiRpc('Player.GetProperties', {
+        playerid: video.playerid,
+        properties: ['audiostreams', 'subtitles', 'currentaudiostream', 'currentsubtitle']
+      });
+      if (props.audiostreams?.length) return { playerid: video.playerid, ...props };
+    } catch { /* not ready yet */ }
+  }
+  return null;
+}
+
+// Returns a short description of what was changed (also shown as a notification), or ''.
+async function applyLanguagePrefs() {
+  const p = await chrome.storage.sync.get({ audioLang: '', subLang: '', subOnlyIfForeign: true });
+  if (!p.audioLang && !p.subLang) return '';
+  const s = await waitForStreams();
+  if (!s) return '';
+  const done = [];
+
+  let audio = s.currentaudiostream;
+  if (p.audioLang) {
+    const wanted = s.audiostreams.find(a => matchesLang(a, p.audioLang));
+    if (wanted) {
+      if (wanted.index !== s.currentaudiostream?.index) {
+        await kodiRpc('Player.SetAudioStream', { playerid: s.playerid, stream: wanted.index });
+      }
+      audio = wanted;
+      done.push(t('lang_audio', { l: t('lang_' + p.audioLang) }));
+    }
+  }
+
+  if (p.subLang === 'off' || (p.subLang && p.subOnlyIfForeign && matchesLang(audio, p.subLang))) {
+    await kodiRpc('Player.SetSubtitle', { playerid: s.playerid, subtitle: 'off' });
+    done.push(t('lang_sub_off'));
+  } else if (p.subLang) {
+    const wanted = (s.subtitles || []).find(x => matchesLang(x, p.subLang));
+    if (wanted) {
+      await kodiRpc('Player.SetSubtitle', { playerid: s.playerid, subtitle: wanted.index, enable: true });
+      done.push(t('lang_sub', { l: t('lang_' + p.subLang) }));
+    } else {
+      done.push(t('lang_sub_missing', { l: t('lang_' + p.subLang) }));
+    }
+  }
+
+  if (done.length) notify(t('notif_lang'), done.join(' · '));
+  return done.join(' · ');
+}
+
+function notify(title, message) {
+  chrome.notifications.create({
+    type: 'basic',
+    iconUrl: 'icons/icon128.png',
+    title,
+    message: message.length > 200 ? message.slice(0, 197) + '...' : message
+  });
+}
+
+// ---------- context menu ----------
+
+async function createMenus() {
+  await i18nReady;
+  chrome.contextMenus.removeAll(() => {
+    chrome.contextMenus.create({
+      id: MENU_MAIN,
+      title: t('menu_send'),
+      contexts: ['video', 'audio', 'frame', 'page']
+    });
+    chrome.contextMenus.create({
+      id: MENU_LINK,
+      title: t('menu_link'),
+      contexts: ['link'],
+      targetUrlPatterns: LINK_PATTERNS
+    });
+  });
+}
+
+chrome.runtime.onInstalled.addListener(({ reason }) => {
+  // First install: open the settings so the user can find their Kodi right away.
+  if (reason === 'install') chrome.runtime.openOptionsPage();
+  createMenus();
+});
+
+// Interface language changed in the options: new texts for menus and notifications.
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'sync' && changes.uiLang) {
+    I18N_LANG = resolveLang(changes.uiLang.newValue);
+    createMenus();
+  }
+});
+
+chrome.contextMenus.onClicked.addListener(async (info, tab) => {
+  await i18nReady;
+  const helper = await helperReady();
+  const tg = await resolve(info, tab, helper);
+  if (!tg) {
+    notify(t('notif_not_found'), t('notif_not_found_body'));
+    return;
+  }
+  try {
+    await playOnKodi(tg, helper);
+    notify(t('notif_playing'), tg.label);
+  } catch (e) {
+    notify(t('notif_failed'), e.message);
+  }
+});
+
+// ---------- messages from popup / options ----------
+
+// The remote in the popup may only use these Kodi commands.
+const REMOTE_METHODS = new Set([
+  'Input.Up', 'Input.Down', 'Input.Left', 'Input.Right', 'Input.Select', 'Input.Back',
+  'Input.Home', 'Input.ContextMenu', 'Input.Info', 'Input.SendText',
+  'Player.GetActivePlayers', 'Player.GetItem', 'Player.GetProperties', 'Player.PlayPause',
+  'Player.Stop', 'Player.Seek', 'Player.SetSubtitle', 'Player.SetAudioStream',
+  'Application.GetProperties', 'Application.SetVolume', 'Application.SetMute',
+  'XBMC.GetInfoLabels'
+]);
+
+chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  (async () => {
+    await i18nReady;
+    switch (msg.type) {
+      case 'rpc':
+        if (!REMOTE_METHODS.has(msg.method)) throw new Error(t('err_not_allowed'));
+        return kodiRpc(msg.method, msg.params);
+      case 'found': { // from content/bridge.js: something hook.js found inside the page
+        const tabId = sender.tab?.id;
+        if (tabId == null || tabId < 0) return;
+        const isSub = msg.kind === SUBTITLE || SUB_RE.test(msg.url);
+        if (!isSub && SKIP_RE.test(msg.url)) return;
+        const entry = {
+          url: msg.url,
+          kind: isSub ? SUBTITLE : (msg.kind || kindOf(msg.url)),
+          frameId: sender.frameId ?? 0,
+          referer: msg.referer || '',
+          how: msg.how || '',
+          note: msg.note || '',
+          lang: msg.lang || '',
+          label: msg.label || '',
+          content: isSub ? '' : (msg.content || ''),
+          t: Date.now()
+        };
+        return isSub ? addSubtitle(tabId, entry) : addMedia(tabId, entry);
+      }
+      case 'list': return (await getMedia())[msg.tabId] || [];
+      case 'send': {
+        const entry = ((await getMedia())[msg.tabId] || []).find(m => m.url === msg.url) || null;
+        return playOnKodi(target(msg.url, entry?.referer ?? msg.referer, entry, msg.tabId ?? null));
+      }
+      case 'helper': return helperStatus();
+      case 'ping': return kodiRpc('JSONRPC.Ping');
+      default: throw new Error(t('err_unknown'));
+    }
+  })().then(
+    result => reply({ ok: true, result }),
+    e => reply({ ok: false, error: e.message })
+  );
+  return true; // async reply
+});

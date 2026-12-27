@@ -1,0 +1,92 @@
+# -*- coding: utf-8 -*-
+"""Shared helpers for the ShareKodi helper add-on (service and plugin)."""
+import json
+import os
+import re
+import shutil
+import time
+from urllib.parse import quote
+
+import xbmc
+import xbmcvfs
+
+ADDON_ID = 'plugin.video.sharekodi'
+STAGE_DIR = xbmcvfs.translatePath('special://temp/sharekodi/')
+PORT_PROPERTY = 'sharekodi.port'
+ID_RE = re.compile(r'^[A-Za-z0-9_-]{8,64}$')
+MAX_AGE = 6 * 3600  # staged items older than this are deleted
+
+
+def log(msg, level=xbmc.LOGINFO):
+    xbmc.log('[ShareKodi] %s' % msg, level)
+
+
+def kodi_major():
+    try:
+        return int(xbmc.getInfoLabel('System.BuildVersion').split('.')[0])
+    except ValueError:
+        return 0
+
+
+def isa_enabled():
+    return bool(xbmc.getCondVisibility('System.AddonIsEnabled(inputstream.adaptive)'))
+
+
+def header_string(headers):
+    """{'Referer': 'https://a/'} -> 'Referer=https%3A%2F%2Fa%2F' (Kodi / ISA header form)."""
+    return '&'.join('%s=%s' % (k, quote(str(v), safe='')) for k, v in (headers or {}).items() if v)
+
+
+def item_dir(item_id):
+    return os.path.join(STAGE_DIR, item_id)
+
+
+def stage(payload):
+    """Store what the browser sent. Called by the service on a JSON-RPC notification."""
+    item_id = str(payload.get('id', ''))
+    if not ID_RE.match(item_id):
+        raise ValueError('bad id')
+    cleanup()
+    folder = item_dir(item_id)
+    os.makedirs(folder, exist_ok=True)
+
+    playlist = payload.pop('playlist', '') or ''
+    if playlist:
+        name = 'index.mpd' if payload.get('kind') == 'dash' else 'index.m3u8'
+        with open(os.path.join(folder, name), 'w', encoding='utf-8', newline='') as f:  # byte-exact
+            f.write(playlist)
+        payload['playlistName'] = name
+
+    # item.json is written last and atomically: the plugin waits for it.
+    tmp = os.path.join(folder, 'item.json.tmp')
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(payload, f)
+    os.replace(tmp, os.path.join(folder, 'item.json'))
+    return folder
+
+
+def wait_item(item_id, timeout=8.0):
+    """The plugin may start before the service has written the item: wait a little."""
+    if not ID_RE.match(item_id or ''):
+        return None
+    path = os.path.join(item_dir(item_id), 'item.json')
+    until = time.time() + timeout
+    while time.time() < until:
+        if os.path.exists(path):
+            with open(path, encoding='utf-8') as f:
+                return json.load(f)
+        time.sleep(0.2)
+    return None
+
+
+def cleanup(max_age=MAX_AGE):
+    if not os.path.isdir(STAGE_DIR):
+        return
+    now = time.time()
+    for name in os.listdir(STAGE_DIR):
+        path = os.path.join(STAGE_DIR, name)
+        try:
+            if os.path.isdir(path) and now - os.path.getmtime(path) > max_age:
+                shutil.rmtree(path, ignore_errors=True)
+        except OSError:
+            pass

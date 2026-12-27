@@ -1,0 +1,423 @@
+// ShareKodi popup: "Videos" (what was found on this tab) and "Remote" (Kodi remote control).
+const $ = id => document.getElementById(id);
+const YT_RE = /^https?:\/\/(?:(?:www|m)\.)?(?:youtube\.com\/(?:watch|shorts\/|live\/)|youtu\.be\/)/i;
+const URL_RE = /^https?:\/\/\S+$/i;
+
+let currentTabId = null;
+let statusTimer = null;
+
+function setStatus(text, kind = '') {
+  clearTimeout(statusTimer);
+  $('status').textContent = text;
+  $('status').className = 'status ' + kind;
+  if (kind === 'ok') statusTimer = setTimeout(() => setStatus(''), 3500);
+}
+
+async function msg(o) {
+  return (await chrome.runtime.sendMessage(o)) || { ok: false, error: t('err_unknown') };
+}
+
+async function rpc(method, params) {
+  const r = await msg({ type: 'rpc', method, params });
+  if (!r.ok) throw new Error(r.error);
+  return r.result;
+}
+
+// ---------------------------------------------------------------- tabs
+
+let pollTimer = null;
+
+function showTab(name) {
+  const remote = name === 'remote';
+  $('tabVideos').setAttribute('aria-selected', String(!remote));
+  $('tabRemote').setAttribute('aria-selected', String(remote));
+  $('paneVideos').hidden = remote;
+  $('paneRemote').hidden = !remote;
+  chrome.storage.local.set({ popupTab: name });
+  clearInterval(pollTimer);
+  if (remote) {
+    refreshNow();
+    pollTimer = setInterval(refreshNow, 1000);
+  }
+}
+
+// ---------------------------------------------------------------- connection header
+
+async function loadConnection(host) {
+  const dot = $('connDot');
+  if (!host) {
+    $('connName').textContent = t('conn_unset');
+    dot.className = 'dot off';
+    return false;
+  }
+  try {
+    const r = await rpc('XBMC.GetInfoLabels', { labels: ['System.FriendlyName'] });
+    $('connName').textContent = r?.['System.FriendlyName'] || host;
+    dot.className = 'dot on';
+    $('conn').title = host;
+    return true;
+  } catch (e) {
+    $('connName').textContent = t('conn_off');
+    $('conn').title = e.message;
+    dot.className = 'dot off';
+    return false;
+  }
+}
+
+// ---------------------------------------------------------------- videos
+
+// tabId: the page the video was found on. A typed/pasted link has none, so it
+// doesn't pick up this page's subtitles.
+async function send(url, referer, button, tabId = currentTabId) {
+  if (button) button.disabled = true;
+  setStatus(t('sending'));
+  const res = await msg({ type: 'send', url, referer, tabId });
+  if (button) button.disabled = false;
+  if (res.ok) setStatus(t('playing'), 'ok');
+  else setStatus(res.error, 'error');
+  return res.ok;
+}
+
+// "res=1920x1080;sepaudio" -> "1920x1080 · audio is separate: …"
+function formatNote(note, helper) {
+  return String(note || '').split(';').filter(Boolean).filter(p => !(helper && (p === 'sepaudio' || p === 'memonly'))).map(p => {
+    if (p.startsWith('res=')) return p.slice(4);
+    return t('note_' + p);
+  }).join(' · ');
+}
+
+function chip(text, cls = '', title = '') {
+  const s = document.createElement('span');
+  s.className = 'chip ' + cls;
+  s.textContent = text;
+  if (title) s.title = title;
+  return s;
+}
+
+function langName(code) {
+  const c = String(code || '').toLowerCase().split(/[-_]/)[0];
+  const map = { tur: 'tr', eng: 'en', ger: 'de', deu: 'de', fre: 'fr', fra: 'fr', spa: 'es', ita: 'it', rus: 'ru', ara: 'ar', jpn: 'ja', kor: 'ko', por: 'pt', dut: 'nl', nld: 'nl' };
+  const k = map[c] || c;
+  const name = t('lang_' + k);
+  return name === 'lang_' + k ? (code ? String(code).toUpperCase() : '') : name;
+}
+
+function copyButton(url) {
+  const b = document.createElement('button');
+  b.className = 'icon-btn small';
+  b.title = t('copy_address');
+  b.setAttribute('aria-label', t('copy_address'));
+  b.innerHTML = '<svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg>';
+  b.onclick = async () => {
+    await navigator.clipboard.writeText(url);
+    setStatus(t('copied'), 'ok');
+  };
+  return b;
+}
+
+function row(m) {
+  const li = document.createElement('li');
+  const meta = document.createElement('div');
+  meta.className = 'meta';
+
+  const chips = document.createElement('div');
+  chips.className = 'chips';
+  const isSub = m.kind === 'Altyazı';
+  const ln = langName(m.lang);
+  const lang = isSub ? [ln, m.label && m.label.toLowerCase() !== ln.toLowerCase() ? m.label : ''].filter(Boolean).join(' · ') : '';
+  chips.append(chip(isSub && lang ? lang : t('kind_' + m.kind), 'kind'));
+  chips.append(chip(m.frameId === 0 ? t('frame_main') : t('frame_iframe')));
+  const how = m.how || 'ağ';
+  chips.append(chip(t('how_' + how), '', t('howtip_' + how)));
+  meta.append(chips);
+
+  const url = document.createElement('span');
+  url.className = 'url';
+  url.textContent = m.url.startsWith('blob:') ? t('memory_label') : m.url;
+  url.title = m.url;
+  meta.append(url);
+
+  const note = formatNote(m.note, helperOn);
+  if (note) {
+    const n = document.createElement('span');
+    n.className = 'note';
+    n.textContent = note;
+    meta.append(n);
+  }
+
+  li.append(meta);
+  if (isSub) {
+    li.append(copyButton(m.url));
+  } else {
+    const sendBtn = document.createElement('button');
+    sendBtn.className = 'primary';
+    sendBtn.textContent = t('send');
+    sendBtn.onclick = () => send(m.url, m.referer, sendBtn);
+    li.append(sendBtn, m.url.startsWith('blob:') ? document.createElement('span') : copyButton(m.url));
+  }
+  return li;
+}
+
+let helperOn = false;
+
+let found = [];
+
+function renderVideos() {
+  const rank = m => (m.kind === 'Dosya' ? 1 : 0);
+  const videos = found.filter(m => m.kind !== 'Altyazı').sort((a, b) => rank(a) - rank(b) || a.t - b.t);
+  const subs = found.filter(m => m.kind === 'Altyazı');
+  $('list').replaceChildren(...videos.map(row));
+  $('subs').replaceChildren(...subs.map(row));
+  $('subsTitle').hidden = !subs.length;
+  $('empty').hidden = videos.length > 0 || !$('sendPage').hidden;
+}
+
+async function showHelperBanner() {
+  const res = await msg({ type: 'helper' });
+  const h = res.ok ? res.result : {};
+  helperOn = !!h.enabled;
+  $('helper').hidden = false;
+  $('helper').textContent = h.enabled ? t('helper_on', { v: h.version })
+    : h.installed ? t('helper_disabled') : t('helper_missing');
+  $('helper').className = h.enabled ? 'banner good' : 'banner';
+  if (helperOn) renderVideos();
+}
+
+async function loadVideos(tab) {
+  if (tab.url && YT_RE.test(tab.url)) {
+    $('sendPage').hidden = false;
+    $('sendPage').onclick = () => send(tab.url, '', $('sendPage'));
+  }
+
+  const res = await msg({ type: 'list', tabId: tab.id });
+  found = res.ok ? res.result : [];
+  renderVideos();
+}
+
+// ---------------------------------------------------------------- remote
+
+let player = null;     // active Kodi player id
+let props = null;      // last Player.GetProperties answer
+let nowFile = '';
+
+function clock(tm) {
+  if (!tm) return '0:00';
+  const mm = String(tm.minutes).padStart(2, '0');
+  const ss = String(tm.seconds).padStart(2, '0');
+  return tm.hours ? `${tm.hours}:${mm}:${ss}` : `${tm.minutes}:${ss}`;
+}
+
+function renderIdle() {
+  player = null;
+  props = null;
+  nowFile = '';
+  $('now').classList.add('idle');
+  $('nowTitle').textContent = t('now_idle');
+  $('barFill').style.width = '0';
+  $('tNow').textContent = $('tTotal').textContent = '0:00';
+  $('copyNow').hidden = true;
+  $('subName').textContent = $('audioName').textContent = '–';
+}
+
+function renderVolume(app) {
+  if (!app) return;
+  $('volFill').style.width = (app.volume ?? 0) + '%';
+  $('volNum').textContent = app.muted ? '0' : String(app.volume ?? '–');
+  document.querySelector('.vol').classList.toggle('muted', !!app.muted);
+  document.querySelector('.vol').setAttribute('aria-valuenow', String(app.volume ?? 0));
+}
+
+function safeDecode(s) {
+  try { return decodeURIComponent(s); } catch { return s; }
+}
+
+// Header dot follows what the remote sees.
+function setDot(on) { $('connDot').className = 'dot ' + (on ? 'on' : 'off'); }
+
+let refreshing = false;
+async function refreshNow() {
+  if (refreshing) return;
+  refreshing = true;
+  try {
+    const [players, app] = await Promise.all([
+      rpc('Player.GetActivePlayers'),
+      rpc('Application.GetProperties', { properties: ['volume', 'muted'] })
+    ]);
+    renderVolume(app);
+    setDot(true);
+    const p = (players || []).find(x => x.type === 'video') || (players || [])[0];
+    if (!p) { renderIdle(); return; }
+    player = p.playerid;
+    const [it, pr] = await Promise.all([
+      rpc('Player.GetItem', { playerid: player, properties: ['title', 'file', 'showtitle'] }),
+      rpc('Player.GetProperties', {
+        playerid: player,
+        properties: ['time', 'totaltime', 'percentage', 'speed', 'subtitleenabled', 'currentsubtitle', 'subtitles', 'currentaudiostream']
+      })
+    ]);
+    props = pr;
+    const item = it?.item || {};
+    nowFile = (item.file || '').split('|')[0];
+    $('now').classList.remove('idle');
+    $('nowTitle').textContent = item.title || item.label || safeDecode(nowFile.split(/[/?#]/).filter(Boolean).pop() || '') || 'Kodi';
+    $('copyNow').hidden = !/^https?:/i.test(nowFile);
+    $('barFill').style.width = (pr.percentage || 0) + '%';
+    $('bar').setAttribute('aria-valuenow', String(Math.round(pr.percentage || 0)));
+    $('tNow').textContent = clock(pr.time);
+    $('tTotal').textContent = clock(pr.totaltime);
+    $('ppIcon').innerHTML = pr.speed === 0
+      ? '<path d="M7 5v14l11-7z"/>'
+      : '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>';
+    const sub = pr.currentsubtitle;
+    $('subName').textContent = !pr.subtitleenabled || !sub || !(sub.name || sub.language)
+      ? t('off') : (langName(sub.language) || sub.name);
+    const au = pr.currentaudiostream;
+    $('audioName').textContent = au ? (langName(au.language) || au.name || '–') : '–';
+  } catch (e) {
+    renderIdle();
+    setDot(false);
+  } finally {
+    refreshing = false;
+  }
+}
+
+// Off -> first track -> next ... -> last -> off.
+async function cycleSubtitle() {
+  const subs = props?.subtitles || [];
+  if (player == null || !subs.length) { setStatus(t('off')); return; }
+  const cur = subs.findIndex(s => s.index === props.currentsubtitle?.index);
+  if (!props.subtitleenabled) {
+    await rpc('Player.SetSubtitle', { playerid: player, subtitle: subs[0].index, enable: true });
+  } else if (cur < 0 || cur === subs.length - 1) {
+    await rpc('Player.SetSubtitle', { playerid: player, subtitle: 'off' });
+  } else {
+    await rpc('Player.SetSubtitle', { playerid: player, subtitle: subs[cur + 1].index, enable: true });
+  }
+}
+
+const ACTIONS = {
+  playpause: () => player == null ? rpc('Input.Select') : rpc('Player.PlayPause', { playerid: player }),
+  stop: () => player != null && rpc('Player.Stop', { playerid: player }),
+  back30: () => player != null && rpc('Player.Seek', { playerid: player, value: { seconds: -30 } }),
+  fwd30: () => player != null && rpc('Player.Seek', { playerid: player, value: { seconds: 30 } }),
+  mute: () => rpc('Application.SetMute', { mute: 'toggle' }),
+  volup: () => rpc('Application.SetVolume', { volume: 'increment' }),
+  voldown: () => rpc('Application.SetVolume', { volume: 'decrement' }),
+  sub: cycleSubtitle,
+  audio: () => player != null && rpc('Player.SetAudioStream', { playerid: player, stream: 'next' })
+};
+
+async function run(fn) {
+  try {
+    await fn();
+    setTimeout(refreshNow, 250);
+  } catch (e) {
+    setStatus(e.message, 'error');
+  }
+}
+
+function wireRemote() {
+  document.querySelectorAll('[data-rpc]').forEach(b => {
+    b.onclick = () => run(() => rpc(b.dataset.rpc));
+  });
+  document.querySelectorAll('[data-act]').forEach(b => {
+    b.onclick = () => run(ACTIONS[b.dataset.act]);
+  });
+
+  $('bar').onclick = e => {
+    if (player == null) return;
+    const r = $('bar').getBoundingClientRect();
+    const percentage = Math.min(100, Math.max(0, ((e.clientX - r.left) / r.width) * 100));
+    run(() => rpc('Player.Seek', { playerid: player, value: { percentage } }));
+  };
+
+  $('copyNow').onclick = async () => {
+    await navigator.clipboard.writeText(nowFile);
+    setStatus(t('copied'), 'ok');
+  };
+
+  // Typing box: text goes to Kodi's open keyboard; a link plays the video.
+  const box = $('typeText');
+  const updateMode = () => { $('typeSend').textContent = URL_RE.test(box.value.trim()) ? t('type_play') : t('type_send'); };
+  box.addEventListener('input', updateMode);
+
+  $('paste').onclick = async () => {
+    try {
+      const text = (await navigator.clipboard.readText()).trim();
+      if (!text) { setStatus(t('paste_empty')); return; }
+      box.value = text;
+      updateMode();
+      box.focus();
+    } catch {
+      setStatus(t('paste_denied'), 'error');
+      box.focus();
+    }
+  };
+
+  $('typeForm').onsubmit = async e => {
+    e.preventDefault();
+    const text = box.value.trim();
+    if (!text) { box.focus(); return; }
+    if (URL_RE.test(text)) {
+      if (!await send(text, '', $('typeSend'), null)) return;
+    } else {
+      try {
+        await rpc('Input.SendText', { text, done: true });
+        setStatus(t('typed'), 'ok');
+      } catch (err) {
+        setStatus(err.message, 'error');
+        return;
+      }
+    }
+    box.value = '';
+    updateMode();
+  };
+
+  // Keyboard as remote (not while typing in the box).
+  const KEYS = {
+    ArrowUp: () => rpc('Input.Up'), ArrowDown: () => rpc('Input.Down'),
+    ArrowLeft: () => rpc('Input.Left'), ArrowRight: () => rpc('Input.Right'),
+    Enter: () => rpc('Input.Select'), Backspace: () => rpc('Input.Back'),
+    ' ': ACTIONS.playpause, '+': ACTIONS.volup, '=': ACTIONS.volup, '-': ACTIONS.voldown,
+    m: ACTIONS.mute, s: ACTIONS.sub, a: ACTIONS.audio, x: ACTIONS.stop,
+    '[': ACTIONS.back30, ']': ACTIONS.fwd30,
+    h: () => rpc('Input.Home'), c: () => rpc('Input.ContextMenu'), i: () => rpc('Input.Info')
+  };
+  document.addEventListener('keydown', e => {
+    if ($('paneRemote').hidden || e.target === box || e.ctrlKey || e.metaKey || e.altKey) return;
+    const fn = KEYS[e.key];
+    if (!fn) return;
+    // Enter/space on a focused button already click it; don't send twice.
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.tagName === 'BUTTON') return;
+    e.preventDefault();
+    run(fn);
+  });
+}
+
+// ---------------------------------------------------------------- start
+
+async function init() {
+  await initI18n();
+  applyI18n();
+  $('typeSend').textContent = t('type_send');
+
+  $('options').onclick = () => chrome.runtime.openOptionsPage();
+  $('tabVideos').onclick = () => showTab('videos');
+  $('tabRemote').onclick = () => showTab('remote');
+  wireRemote();
+
+  const [{ host }, { popupTab }] = await Promise.all([
+    chrome.storage.sync.get({ host: '' }),
+    chrome.storage.local.get({ popupTab: 'videos' })
+  ]);
+  if (!host) setStatus(t('unset_status'), 'error');
+
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (tab) currentTabId = tab.id;
+
+  showTab(popupTab);
+  if (tab) loadVideos(tab);
+  if (await loadConnection(host)) showHelperBanner();
+}
+
+init();

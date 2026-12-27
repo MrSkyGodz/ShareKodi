@@ -1,0 +1,4 @@
+# build output (python tools/build_kodi_zip.py)
+dist/
+__pycache__/
+*.pyc
