@@ -383,6 +383,11 @@ function wireRemote() {
     '[': ACTIONS.back30, ']': ACTIONS.fwd30,
     h: () => rpc('Input.Home'), c: () => rpc('Input.ContextMenu'), i: () => rpc('Input.Info')
   };
+  // A mouse click must not leave focus on the button: Enter would then press that
+  // button again (e.g. an arrow) instead of sending OK to Kodi.
+  $('paneRemote').addEventListener('mousedown', e => {
+    if (e.target.closest('button')) e.preventDefault();
+  });
   document.addEventListener('keydown', e => {
     if ($('paneRemote').hidden || e.target === box || e.ctrlKey || e.metaKey || e.altKey) return;
     const fn = KEYS[e.key];
