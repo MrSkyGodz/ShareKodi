@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<addon id="repository.sharekodi" name="ShareKodi Repository" version="1.0.0" provider-name="ShareKodi">
+  <extension point="xbmc.addon.repository" name="ShareKodi Repository">
+    <dir>
+      <info compressed="false">https://mrskygodz.github.io/ShareKodi/addons.xml</info>
+      <checksum>https://mrskygodz.github.io/ShareKodi/addons.xml.md5</checksum>
+      <datadir zip="true">https://mrskygodz.github.io/ShareKodi/zips/</datadir>
+      <hashes>false</hashes>
+    </dir>
+  </extension>
+  <extension point="xbmc.addon.metadata">
+    <summary lang="en_GB">ShareKodi add-ons</summary>
+    <summary lang="tr_TR">ShareKodi eklentileri</summary>
+    <description lang="en_GB">Installs and updates the ShareKodi Helper, the Kodi side of the ShareKodi browser extension.</description>
+    <description lang="tr_TR">ShareKodi tarayıcı eklentisinin Kodi tarafı olan ShareKodi Helper'ı kurar ve günceller.</description>
+    <platform>all</platform>
+    <license>MIT</license>
+    <source>https://github.com/MrSkyGodz/ShareKodi</source>
+    <assets>
+      <icon>icon.png</icon>
+    </assets>
+  </extension>
+</addon>
