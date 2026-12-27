@@ -132,7 +132,93 @@ async function showHelper() {
     : h.installed ? t('opt_helper_disabled') : t('opt_helper_missing');
   $('helperPill').textContent = h.enabled ? 'v' + h.version : '';
   $('helperPill').className = h.enabled ? 'pill on' : 'pill';
-  $('helperSteps').classList.toggle('done', !!h.enabled);
+  $('wizard').hidden = !!h.enabled || !res.ok;
+  if (!h.enabled && res.ok) startWizard();
+  else stopWizard();
+}
+
+// ---------- helper setup wizard ----------
+// Kodi's remote API can't install add-ons, so each step opens the right screen on the TV
+// and the list ticks itself off as Kodi reports the step done.
+
+const REPO_URL = 'https://mrskygodz.github.io/ShareKodi/';
+const STEPS = ['wizUnknown', 'wizSource', 'wizRepo', 'wizHelper'];
+let wizardTimer = null;
+
+async function rpc(method, params) {
+  const r = await msg({ type: 'rpc', method, params });
+  if (!r.ok) throw new Error(r.error);
+  return r.result;
+}
+
+async function wizardState() {
+  const ok = p => p.then(() => true, () => false);
+  const [unknown, sources, repo, helper] = await Promise.all([
+    rpc('Settings.GetSettingValue', { setting: 'addons.unknownsources' }).then(r => r.value === true, () => false),
+    rpc('Files.GetSources', { media: 'files' }).then(r => (r.sources || []).some(x => /mrskygodz\.github\.io\/sharekodi/i.test(x.file)), () => false),
+    ok(rpc('Addons.GetAddonDetails', { addonid: 'repository.sharekodi' })),
+    rpc('Addons.GetAddonDetails', { addonid: 'plugin.video.sharekodi', properties: ['enabled'] }).then(r => r.addon, () => null)
+  ]);
+  return {
+    // once the helper is installed, only enabling it is left
+    wizUnknown: unknown || !!helper,
+    // a source isn't needed any more once the repository is in
+    wizSource: sources || repo || !!helper,
+    wizRepo: repo || !!helper,
+    wizHelper: !!helper?.enabled,
+    helperInstalled: !!helper
+  };
+}
+
+async function refreshWizard() {
+  let st;
+  try { st = await wizardState(); } catch { return; }
+  let current = null;
+  for (const id of STEPS) {
+    const done = st[id];
+    if (!done && !current) current = id;
+    $(id).dataset.state = done ? 'done' : id === current ? 'current' : 'todo';
+  }
+  $('wizEnableBtn').hidden = !(st.helperInstalled && !st.wizHelper);
+  if (st.wizHelper) showHelper(); // finished: show the plain status again
+}
+
+function startWizard() {
+  if (wizardTimer) return;
+  refreshWizard();
+  wizardTimer = setInterval(() => { if (!document.hidden) refreshWizard(); }, 3000);
+}
+
+function stopWizard() {
+  clearInterval(wizardTimer);
+  wizardTimer = null;
+}
+
+function wizNote(text, kind = '') {
+  $('wizNote').textContent = text;
+  $('wizNote').className = 'wiz-note ' + kind;
+}
+
+async function wizAction(fn, note) {
+  try {
+    await fn();
+    if (note) wizNote(note);
+    setTimeout(refreshWizard, 800);
+  } catch (e) {
+    wizNote(e.message, 'error');
+  }
+}
+
+function wireWizard() {
+  $('repoUrl').textContent = REPO_URL;
+  $('wizUnknownBtn').onclick = () => wizAction(
+    () => rpc('Settings.SetSettingValue', { setting: 'addons.unknownsources', value: true }), t('wiz1_note'));
+  $('wizFilesBtn').onclick = () => wizAction(() => rpc('GUI.ActivateWindow', { window: 'filemanager' }), t('wiz2_note_open'));
+  $('wizTypeBtn').onclick = () => wizAction(() => rpc('Input.SendText', { text: REPO_URL, done: true }), t('wiz2_note_typed'));
+  $('wizRepoBtn').onclick = () => wizAction(() => rpc('GUI.ActivateWindow', { window: 'addonbrowser' }), t('wiz3_note'));
+  $('wizHelperBtn').onclick = () => wizAction(() => rpc('GUI.ActivateWindow', { window: 'addonbrowser' }), t('wiz4_note'));
+  $('wizEnableBtn').onclick = () => wizAction(
+    () => rpc('Addons.SetAddonEnabled', { addonid: 'plugin.video.sharekodi', enabled: true }), '');
 }
 
 // ---------- network discovery ----------
@@ -297,6 +383,7 @@ async function init() {
     toast(t('opt_saved'));
   });
 
+  wireWizard();
   $('test').onclick = async () => { await save(); testConnection(); };
   $('scan').onclick = () => { if (!scanning) scan(); };
   $('stop').onclick = () => { stopRequested = true; };

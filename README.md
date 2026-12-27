@@ -69,9 +69,24 @@ Kodi'ye bir kereliğine kurulan küçük bir eklenti: `dist/plugin.video.shareko
 - Yalnızca tarayıcının belleğinde duran oynatma listeleri ve sesi ayrı parçada gelen akışlar oynatılır.
 - Referer ve çerez gibi başlıklar videonun tüm parçalarına eklenir.
 
-Kurulum: zip dosyasını Kodi'nin erişebildiği bir yere koy (USB, ağ paylaşımı). Kodi'de **Ayarlar → Sistem → Eklentiler → Bilinmeyen kaynaklar**'ı aç, sonra **Eklentiler → Zip dosyasından yükle** ile zip'i seç. Eklentinin Ayarlar sayfası yardımcının kurulu olup olmadığını gösterir.
+### Kurulum
 
-Zip'i yeniden oluşturmak için: `python tools/build_kodi_zip.py`
+En kolayı eklentinin **Ayarlar** sayfasındaki sihirbaz. Kodi bağlıyken ve yardımcı kurulu değilken **Kodi yardımcısı** bölümünde görünür. Kodi'nin uzaktan kontrol arayüzü eklenti kuramadığı için sihirbaz her adımda doğru ekranı televizyonda açar, biten adımları da kendiliğinden işaretler:
+
+1. **Bilinmeyen kaynaklara izin ver:** Kodi televizyonda bir uyarı gösterir; Evet'i seç.
+2. **ShareKodi kaynağını ekle:** Dosya yöneticisinde Kaynak ekle → `<Yok>`. Klavye açılınca sihirbazdaki **Adresi yaz** düğmesi `https://mrskygodz.github.io/ShareKodi/` adresini Kodi'ye yazar.
+3. **Repoyu kur:** Eklentiler → Zip dosyasından yükle → ShareKodi → `repository.sharekodi` zip'i.
+4. **Yardımcıyı kur:** Eklentiler → Depodan yükle → ShareKodi Repository → Video eklentileri → ShareKodi Helper.
+
+Repo kurulu olduğu için yardımcının yeni sürümleri Kodi'ye kendiliğinden gelir.
+
+Elle kurmak istersen: `dist/` klasöründeki ya da https://mrskygodz.github.io/ShareKodi/ adresindeki zip'i Kodi'nin erişebildiği bir yere koy, **Bilinmeyen kaynaklar**'ı aç ve **Eklentiler → Zip dosyasından yükle** ile kur.
+
+### Yeni sürüm yayınlamak
+
+1. `kodi/plugin.video.sharekodi/addon.xml` içindeki `version` değerini artır.
+2. `python tools/build_kodi_zip.py` komutunu çalıştır. Komut `dist/` klasörüne zip'leri, `docs/` klasörüne de GitHub Pages'te yayınlanan Kodi reposunu yazar.
+3. `docs/` klasörünü commitleyip gönder. Kodi güncellemeyi birkaç saat içinde kendisi bulur.
 
 ## Giriş gerektiren siteler
 

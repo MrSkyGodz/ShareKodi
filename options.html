@@ -20,88 +20,147 @@
       </label>
     </header>
 
-    <!-- Connection -->
-    <section class="block" aria-labelledby="hConn">
-      <div class="block-head">
-        <h2 id="hConn" data-i18n="opt_conn"></h2>
-        <span class="pill" id="connPill"></span>
-      </div>
-      <p class="desc" data-i18n="opt_conn_hint"></p>
-
-      <div class="finder">
-        <div class="finder-text">
-          <b data-i18n="opt_find"></b>
-          <span data-i18n="opt_find_hint"></span>
+    <!-- One casing, like the back of the remote: sections are split by seams, not boxed. -->
+    <div class="panel">
+      <!-- Connection -->
+      <section class="block" aria-labelledby="hConn">
+        <div class="about">
+          <h2 id="hConn" data-i18n="opt_conn"></h2>
+          <span class="pill" id="connPill"></span>
+          <p class="desc" data-i18n="opt_conn_hint"></p>
         </div>
-        <div class="finder-row">
-          <input type="text" id="subnet" inputmode="decimal" data-i18n-placeholder="opt_subnet_ph" data-i18n-aria="opt_subnet_label">
-          <button class="btn primary" id="scan" data-i18n="opt_search"></button>
-          <button class="btn" id="stop" hidden data-i18n="opt_stop"></button>
+
+        <div class="controls">
+          <div class="finder">
+            <div class="finder-text">
+              <b data-i18n="opt_find"></b>
+              <span data-i18n="opt_find_hint"></span>
+            </div>
+            <div class="finder-row">
+              <input type="text" id="subnet" inputmode="decimal" data-i18n-placeholder="opt_subnet_ph" data-i18n-aria="opt_subnet_label">
+              <button class="btn primary" id="scan" data-i18n="opt_search"></button>
+              <button class="btn" id="stop" hidden data-i18n="opt_stop"></button>
+            </div>
+            <p class="progress" id="scanStatus" aria-live="polite"></p>
+            <ul class="found" id="found"></ul>
+          </div>
+
+          <div class="fields">
+            <label class="f wide"><span data-i18n="opt_host"></span><input type="text" id="host" placeholder="192.168.1.50" spellcheck="false"></label>
+            <label class="f narrow"><span data-i18n="opt_port"></span><input type="number" id="port" min="1" max="65535"></label>
+            <label class="f"><span data-i18n="opt_user"></span><input type="text" id="user" spellcheck="false" autocomplete="off"></label>
+            <label class="f"><span data-i18n="opt_pass"></span><input type="password" id="pass" autocomplete="off"></label>
+          </div>
+          <label class="check">
+            <input type="checkbox" id="https">
+            <span>
+              <span data-i18n="opt_https"></span>
+              <small data-i18n="opt_https_hint"></small>
+            </span>
+          </label>
+          <div class="actions">
+            <button class="btn" id="test" data-i18n="opt_test"></button>
+            <span class="result" id="testResult" aria-live="polite"></span>
+          </div>
         </div>
-        <p class="progress" id="scanStatus" aria-live="polite"></p>
-        <ul class="found" id="found"></ul>
-      </div>
+      </section>
 
-      <div class="fields">
-        <label class="f wide"><span data-i18n="opt_host"></span><input type="text" id="host" placeholder="192.168.1.50" spellcheck="false"></label>
-        <label class="f narrow"><span data-i18n="opt_port"></span><input type="number" id="port" min="1" max="65535"></label>
-        <label class="f"><span data-i18n="opt_user"></span><input type="text" id="user" spellcheck="false" autocomplete="off"></label>
-        <label class="f"><span data-i18n="opt_pass"></span><input type="password" id="pass" autocomplete="off"></label>
-      </div>
-      <label class="check">
-        <input type="checkbox" id="https">
-        <span>
-          <span data-i18n="opt_https"></span>
-          <small data-i18n="opt_https_hint"></small>
-        </span>
-      </label>
-      <div class="actions">
-        <button class="btn" id="test" data-i18n="opt_test"></button>
-        <span class="result" id="testResult" aria-live="polite"></span>
-      </div>
-    </section>
+      <!-- Kodi helper -->
+      <section class="block" aria-labelledby="hHelper">
+        <div class="about">
+          <h2 id="hHelper" data-i18n="opt_helper"></h2>
+          <span class="pill" id="helperPill"></span>
+          <p class="desc" data-i18n="opt_helper_hint"></p>
+        </div>
 
-    <!-- Kodi helper -->
-    <section class="block" aria-labelledby="hHelper">
-      <div class="block-head">
-        <h2 id="hHelper" data-i18n="opt_helper"></h2>
-        <span class="pill" id="helperPill"></span>
-      </div>
-      <p class="desc" data-i18n="opt_helper_hint"></p>
-      <p class="state" id="helperStatus" data-i18n="opt_helper_unknown"></p>
-      <ol class="steps" id="helperSteps">
-        <li data-i18n="opt_helper_step1"></li>
-        <li data-i18n="opt_helper_step2"></li>
-        <li data-i18n="opt_helper_step3"></li>
-        <li data-i18n="opt_helper_step4"></li>
-      </ol>
-    </section>
+        <div class="controls">
+          <p class="state" id="helperStatus" data-i18n="opt_helper_unknown"></p>
 
-    <!-- Languages -->
-    <section class="block" aria-labelledby="hLang">
-      <h2 id="hLang" data-i18n="opt_lang"></h2>
-      <p class="desc" data-i18n="opt_lang_hint"></p>
-      <div class="fields">
-        <label class="f"><span data-i18n="opt_audio"></span><select id="audioLang"></select></label>
-        <label class="f"><span data-i18n="opt_sub"></span><select id="subLang"></select></label>
-      </div>
-      <label class="check">
-        <input type="checkbox" id="subOnlyIfForeign">
-        <span data-i18n="opt_sub_foreign"></span>
-      </label>
-    </section>
+          <!-- Setup wizard: each step opens the right screen on the TV; the list ticks itself off
+               as Kodi reports the step done. -->
+          <div class="wizard" id="wizard" hidden>
+            <p class="wiz-intro" data-i18n="wiz_intro"></p>
+            <ol class="wiz-steps">
+              <li class="wiz-step" id="wizUnknown">
+                <div class="wiz-text">
+                  <b data-i18n="wiz1_title"></b>
+                  <span data-i18n="wiz1_text"></span>
+                </div>
+                <div class="wiz-actions">
+                  <button class="btn small" id="wizUnknownBtn" data-i18n="wiz1_btn"></button>
+                </div>
+              </li>
+              <li class="wiz-step" id="wizSource">
+                <div class="wiz-text">
+                  <b data-i18n="wiz2_title"></b>
+                  <span data-i18n="wiz2_text"></span>
+                  <code class="wiz-url" id="repoUrl"></code>
+                </div>
+                <div class="wiz-actions">
+                  <button class="btn small" id="wizFilesBtn" data-i18n="wiz2_btn_open"></button>
+                  <button class="btn small" id="wizTypeBtn" data-i18n="wiz2_btn_type"></button>
+                </div>
+              </li>
+              <li class="wiz-step" id="wizRepo">
+                <div class="wiz-text">
+                  <b data-i18n="wiz3_title"></b>
+                  <span data-i18n="wiz3_text"></span>
+                </div>
+                <div class="wiz-actions">
+                  <button class="btn small" id="wizRepoBtn" data-i18n="wiz_btn_addons"></button>
+                </div>
+              </li>
+              <li class="wiz-step" id="wizHelper">
+                <div class="wiz-text">
+                  <b data-i18n="wiz4_title"></b>
+                  <span data-i18n="wiz4_text"></span>
+                </div>
+                <div class="wiz-actions">
+                  <button class="btn small" id="wizHelperBtn" data-i18n="wiz_btn_addons"></button>
+                  <button class="btn small primary" id="wizEnableBtn" data-i18n="wiz4_btn_enable" hidden></button>
+                </div>
+              </li>
+            </ol>
+            <p class="wiz-note" id="wizNote" aria-live="polite"></p>
+            <p class="wiz-manual" data-i18n="wiz_manual"></p>
+          </div>
+        </div>
+      </section>
 
-    <!-- Login sites -->
-    <section class="block" aria-labelledby="hLogin">
-      <h2 id="hLogin" data-i18n="opt_login"></h2>
-      <label class="check">
-        <input type="checkbox" id="sendCookies">
-        <span>
-          <span data-i18n="opt_cookies"></span>
-          <small data-i18n="opt_cookies_hint"></small>
-        </span>
-      </label>
-    </section>
+      <!-- Languages -->
+      <section class="block" aria-labelledby="hLang">
+        <div class="about">
+          <h2 id="hLang" data-i18n="opt_lang"></h2>
+          <p class="desc" data-i18n="opt_lang_hint"></p>
+        </div>
+        <div class="controls">
+          <div class="fields">
+            <label class="f"><span data-i18n="opt_audio"></span><select id="audioLang"></select></label>
+            <label class="f"><span data-i18n="opt_sub"></span><select id="subLang"></select></label>
+          </div>
+          <label class="check">
+            <input type="checkbox" id="subOnlyIfForeign">
+            <span data-i18n="opt_sub_foreign"></span>
+          </label>
+        </div>
+      </section>
+
+      <!-- Login sites -->
+      <section class="block" aria-labelledby="hLogin">
+        <div class="about">
+          <h2 id="hLogin" data-i18n="opt_login"></h2>
+        </div>
+        <div class="controls">
+          <label class="check">
+            <input type="checkbox" id="sendCookies">
+            <span>
+              <span data-i18n="opt_cookies"></span>
+              <small data-i18n="opt_cookies_hint"></small>
+            </span>
+          </label>
+        </div>
+      </section>
+    </div>
   </main>
 
   <p class="toast" id="toast" role="status" aria-live="polite"></p>

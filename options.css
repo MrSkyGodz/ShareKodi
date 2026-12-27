@@ -1,4 +1,6 @@
-/* ShareKodi options — same casing and standby-LED amber as the popup remote. */
+/* ShareKodi options — the back of the popup remote: one graphite casing, sections split by
+   seams, a recessed bay for the network finder, keys that sit proud and inputs that sit in.
+   Amber is the standby LED: the next thing to do, nothing else. */
 [hidden] { display: none !important; }
 
 :root {
@@ -7,7 +9,9 @@
   --key: #2a3344;
   --key-hi: #34405a;
   --line: #36415a;
+  --edge: #5a6784; /* input outlines */
   --ink: #edf1f7;
+  --soft: #c3ccdb;
   --muted: #93a0b5;
   --led: #ffb547;
   --led-ink: #2b1d05;
@@ -25,52 +29,131 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-.page { max-width: 680px; margin: 0 auto; padding: 36px 20px 80px; }
+.page { max-width: 860px; margin: 0 auto; padding: 32px 20px 88px; }
 
-.head { display: flex; align-items: center; gap: 14px; margin-bottom: 26px; }
-.head img { border-radius: 10px; }
+/* ---------- header ---------- */
+.head { display: flex; align-items: center; gap: 14px; margin: 0 4px 22px; }
+.head img { flex: none; }
 .head > div { flex: 1; min-width: 0; }
-h1 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -.01em; }
-.sub { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
-.ui-lang { display: flex; flex-direction: column; gap: 3px; color: var(--muted); font-size: 12px; }
-.ui-lang select { min-width: 170px; }
-
-.block {
-  margin-top: 14px;
-  padding: 20px 22px 22px;
-  border-radius: 14px;
-  background: var(--body);
+h1 {
+  margin: 0;
+  font: 650 24px/1.25 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  letter-spacing: -.012em;
 }
-.block-head { display: flex; align-items: center; gap: 10px; }
-h2 { margin: 0; font-size: 16px; font-weight: 700; }
-.desc { margin: 4px 0 0; max-width: 62ch; color: var(--muted); font-size: 13px; }
+.sub { margin: 1px 0 0; color: var(--muted); font-size: 13px; }
+.ui-lang { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 12px; }
+.ui-lang span { flex: none; }
+.ui-lang select { min-width: 190px; height: 34px; }
 
+/* ---------- the casing ---------- */
+.panel {
+  border-radius: 28px;
+  background: var(--body);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07);
+}
+.block {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 16px 36px;
+  padding: 30px 32px 32px;
+}
+/* a moulded seam: dark groove with a catch of light under it */
+.block + .block {
+  border-top: 2px solid var(--sunk);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05);
+}
+h2 { margin: 0; font-size: 15px; font-weight: 700; line-height: 1.35; }
+.desc { margin: 10px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.6; }
+.controls > :first-child { margin-top: 0; }
+
+/* status reads as the remote's LED plus a label (JS sets .pill.on / .pill.off) */
 .pill {
-  padding: 1px 9px;
-  border-radius: 999px;
-  background: var(--key);
-  color: var(--muted);
-  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 8px;
+  color: var(--soft);
+  font-size: 13px;
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 .pill:empty { display: none; }
-.pill.on { background: rgba(76, 195, 138, .15); color: var(--good); }
-.pill.off { background: rgba(255, 122, 107, .14); color: var(--bad); }
-
-/* finder: the quickest way to a working setup, so it comes before the manual fields */
-.finder {
-  margin-top: 16px;
-  padding: 14px 16px;
-  border-radius: 12px;
-  background: var(--sunk);
+.pill.on::before, .pill.off::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-left: 3px;
+  border-radius: 50%;
 }
+.pill.on::before { background: var(--good); box-shadow: 0 0 0 3px rgba(76, 195, 138, .2); }
+.pill.off { color: var(--bad); }
+.pill.off::before { background: var(--bad); box-shadow: 0 0 0 3px rgba(255, 122, 107, .18); }
+
+/* ---------- inputs sit in, keys sit proud ---------- */
+input[type=text], input[type=number], input[type=password], select {
+  width: 100%;
+  min-width: 0;
+  height: 38px;
+  padding: 0 11px;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  background: var(--sunk);
+  box-shadow: inset 0 2px 3px rgba(0, 0, 0, .28);
+  color: var(--ink);
+  font: inherit;
+}
+input[type=number] { font-variant-numeric: tabular-nums; }
+select { cursor: pointer; }
+input::placeholder { color: var(--muted); }
+input:hover, select:hover { border-color: #71809f; }
+
+.btn {
+  flex: none;
+  white-space: nowrap;
+  height: 38px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 11px;
+  background: var(--key-hi);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), inset 0 -2px 0 rgba(0, 0, 0, .28);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.btn:hover { background: #3f4c69; }
+.btn.primary { background: var(--led); color: var(--led-ink); font-weight: 700; }
+.btn.primary:hover { filter: brightness(1.07); }
+.btn.small { height: 32px; padding: 0 13px; border-radius: 9px; font-size: 13px; }
+.btn:active:not(:disabled) { transform: translateY(1px); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .35); }
+.btn:disabled { opacity: .5; cursor: default; }
+
+/* once Kodi is connected, searching is no longer the next thing to do */
+.block:has(#connPill.on) #scan { background: var(--key-hi); color: var(--ink); }
+.block:has(#connPill.on) #scan:hover { background: #3f4c69; }
+
+input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible {
+  outline: 2px solid var(--led);
+  outline-offset: 2px;
+}
+
+/* ---------- finder: the battery bay, quickest way to a working setup ---------- */
+.finder {
+  padding: 14px 16px 16px;
+  border-radius: 14px;
+  background: var(--sunk);
+  box-shadow: inset 0 3px 8px rgba(0, 0, 0, .3);
+}
+.finder input[type=text] { background: var(--body); }
 .finder-text { display: flex; flex-direction: column; font-size: 13px; }
-.finder-text span { color: var(--muted); }
+.finder-text span { color: var(--muted); font-size: 12.5px; }
 .finder-row { display: flex; gap: 8px; margin-top: 10px; }
 .finder-row input { flex: 1; }
-.progress { margin: 8px 0 0; color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.progress { margin: 10px 0 0; color: var(--soft); font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .progress:empty { display: none; }
 .found { list-style: none; margin: 8px 0 0; padding: 0; }
+.found:empty { display: none; }
 .found li {
   display: flex;
   align-items: center;
@@ -78,100 +161,180 @@ h2 { margin: 0; font-size: 16px; font-weight: 700; }
   padding: 8px 0;
   border-top: 1px solid var(--line);
 }
-.found li:first-child { border-top: 0; }
-.found .addr { flex: 1; font-weight: 600; font-variant-numeric: tabular-nums; }
-.found .state-ok { color: var(--good); font-size: 12px; font-weight: 400; margin-left: 6px; }
-.found .state-lock { color: var(--led); font-size: 12px; font-weight: 400; margin-left: 6px; }
+.found .addr {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 12px;
+  min-width: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.found .state-ok, .found .state-lock { font-size: 12px; font-weight: 400; }
+.found .state-ok { color: var(--good); }
+.found .state-lock { color: var(--led); }
 
+/* ---------- forms ---------- */
 .fields {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px 14px;
-  margin-top: 16px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 14px 12px;
+  margin-top: 18px;
 }
-.f { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 12.5px; }
-.f.wide { grid-column: span 1; }
-@media (min-width: 560px) {
-  .fields:has(.narrow) { grid-template-columns: 1fr 120px; }
-  .fields:has(.narrow) .f:nth-child(3), .fields:has(.narrow) .f:nth-child(4) { grid-column: span 1; }
-}
+.f { display: flex; flex-direction: column; grid-column: span 3; gap: 5px; color: var(--soft); font-size: 12.5px; }
+.f.wide { grid-column: span 4; }
+.f.narrow { grid-column: span 2; }
 
-input[type=text], input[type=number], input[type=password], select {
-  width: 100%;
-  height: 38px;
-  padding: 0 11px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--sunk);
-  color: var(--ink);
-  font: inherit;
-}
-select { cursor: pointer; }
-input::placeholder { color: #6c7890; }
-input:focus-visible, select:focus-visible, button:focus-visible {
-  outline: 2px solid var(--led);
-  outline-offset: 2px;
-}
+.check { display: flex; align-items: flex-start; gap: 10px; margin-top: 16px; cursor: pointer; }
+.check input { flex: none; width: 17px; height: 17px; margin: 2px 0 0; accent-color: var(--led); cursor: pointer; }
+.check small { display: block; margin-top: 3px; max-width: 62ch; color: var(--muted); font-size: 12px; line-height: 1.6; }
 
-.actions { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
-.result { font-size: 13px; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 18px; }
+.result { flex: 1 1 320px; min-width: 0; font-size: 13px; overflow-wrap: anywhere; }
 .result.ok { color: var(--good); }
 .result.error { color: var(--bad); }
-.result a { color: var(--led); font-weight: 600; }
+.result a { color: var(--led); font-weight: 600; text-underline-offset: 3px; }
 
-.btn {
-  flex: none;
-  white-space: nowrap;
-  height: 38px;
-  padding: 0 16px;
-  border: 0;
-  border-radius: 9px;
+/* ---------- helper setup wizard: the one thing on this page that should catch the eye ---------- */
+.state { margin: 0; font-weight: 600; }
+.wizard { margin-top: 8px; }
+.wiz-intro { margin: 0; max-width: 62ch; color: var(--muted); font-size: 12.5px; line-height: 1.6; }
+.wiz-steps { list-style: none; margin: 16px -12px 0; padding: 0; counter-reset: wiz; }
+.wiz-step {
+  position: relative;
+  padding: 10px 14px 12px 52px;
+  border-radius: 16px;
+  counter-increment: wiz;
+}
+/* the node on the signal trace */
+.wiz-step::before {
+  content: counter(wiz);
+  position: absolute;
+  z-index: 1;
+  left: 12px;
+  top: 9px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--body);
+  box-shadow: inset 0 0 0 2px var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+/* the trace itself, from this node to the next */
+.wiz-step::after {
+  content: "";
+  position: absolute;
+  left: 24px;
+  top: 35px;
+  bottom: -9px;
+  width: 2px;
+  background: var(--line);
+}
+.wiz-step:last-child::after { display: none; }
+.wiz-text { display: flex; flex-direction: column; gap: 3px; color: var(--soft); font-size: 13px; }
+.wiz-text b { font-weight: 600; line-height: 1.7; }
+.wiz-text span { color: var(--muted); font-size: 12.5px; }
+.wiz-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+/* upcoming steps stay usable, but their keys are only outlines */
+.wiz-step[data-state="todo"] .btn:not(.primary) {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--soft);
+}
+.wiz-step[data-state="todo"] .btn:not(.primary):hover { background: var(--key); }
+
+.wiz-step[data-state="current"] {
+  margin: 4px 0;
+  padding-top: 14px;
+  padding-bottom: 16px;
   background: var(--key);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07), 0 8px 20px rgba(0, 0, 0, .3);
+}
+.wiz-step[data-state="current"]::before {
+  top: 14px;
+  background: var(--led);
+  box-shadow: 0 0 0 4px rgba(255, 181, 71, .18), 0 0 16px rgba(255, 181, 71, .45);
+  color: var(--led-ink);
+}
+.wiz-step[data-state="current"]::after { top: 44px; bottom: -13px; }
+.wiz-step[data-state="current"] .wiz-text { color: var(--ink); }
+.wiz-step[data-state="current"] .wiz-text b { font-size: 15.5px; }
+.wiz-step[data-state="current"] .wiz-text span { color: var(--soft); font-size: 13px; }
+/* first key of the current step is the lit one; if "Enable" shows up anywhere it takes the light */
+.wiz-steps:not(:has(.primary:not([hidden]))) .wiz-step[data-state="current"] .btn:first-child {
+  background: var(--led);
+  color: var(--led-ink);
+  font-weight: 700;
+}
+
+.wiz-step[data-state="done"] { padding-bottom: 8px; }
+.wiz-step[data-state="done"]::before {
+  content: "✓";
+  box-shadow: inset 0 0 0 2px rgba(76, 195, 138, .55);
+  color: var(--good);
+}
+.wiz-step[data-state="done"] .wiz-text { color: var(--muted); }
+.wiz-step[data-state="done"] .wiz-text b { font-weight: 400; }
+.wiz-step[data-state="done"] .wiz-text > :not(b),
+.wiz-step[data-state="done"] .wiz-actions { display: none; }
+
+.wiz-url {
+  align-self: flex-start;
+  max-width: 100%;
+  margin-top: 6px;
+  padding: 3px 9px;
+  border-radius: 5px;
+  background: var(--sunk);
   color: var(--ink);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
+  font: 12.5px/1.6 "Cascadia Mono", Consolas, monospace;
+  overflow-wrap: anywhere;
+  user-select: all;
 }
-.btn:hover { background: var(--key-hi); }
-.btn.primary { background: var(--led); color: var(--led-ink); }
-.btn.primary:hover { filter: brightness(1.06); }
-.btn.small { height: 30px; padding: 0 12px; font-size: 13px; }
-.btn:disabled { opacity: .5; cursor: default; }
+.wiz-note { margin: 10px 0 0; font-size: 13px; color: var(--led); }
+.wiz-note:empty { display: none; }
+.wiz-note.error { color: var(--bad); }
+.wiz-manual { margin: 14px 0 0; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 
-.state { margin: 12px 0 0; font-weight: 600; }
-.steps { margin: 10px 0 0; padding-left: 20px; color: var(--muted); font-size: 13px; }
-.steps li { margin: 4px 0; padding-left: 2px; }
-.steps.done { display: none; }
-
-.check {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  margin-top: 14px;
-  cursor: pointer;
-}
-.check input { width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--led); flex: none; }
-.check small { display: block; margin-top: 3px; max-width: 62ch; color: var(--muted); font-size: 12.5px; }
-
+/* ---------- saved confirmation: a readout strip along the bottom edge of the device ---------- */
 .toast {
   position: fixed;
-  left: 50%;
-  bottom: 20px;
+  inset: auto 0 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
   margin: 0;
-  padding: 8px 14px;
-  border-radius: 9px;
-  background: var(--key-hi);
+  padding: 9px 16px;
+  border-top: 1px solid var(--line);
+  background: var(--body);
   color: var(--ink);
   font-size: 13px;
-  transform: translate(-50%, 0);
   opacity: 0;
   pointer-events: none;
   transition: opacity .2s;
 }
+.toast::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--good); }
 .toast.show { opacity: 1; }
-@media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
 
-@media (max-width: 520px) {
+/* ---------- narrow ---------- */
+@media (max-width: 700px) {
+  .block { grid-template-columns: minmax(0, 1fr); padding: 22px 18px 24px; }
+  .panel { border-radius: 22px; }
+}
+@media (max-width: 540px) {
+  .page { padding: 20px 10px 80px; }
   .head { flex-wrap: wrap; }
-  .fields { grid-template-columns: 1fr; }
+  .ui-lang { flex-direction: row; align-items: center; justify-content: flex-end; gap: 10px; width: 100%; }
+  .ui-lang select { flex: 1; min-width: 0; }
+  .f, .f.wide, .f.narrow { grid-column: 1 / -1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast { transition: none; }
+  .btn:active:not(:disabled) { transform: none; }
 }

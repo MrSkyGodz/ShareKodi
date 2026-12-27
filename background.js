@@ -487,12 +487,31 @@ const REMOTE_METHODS = new Set([
   'XBMC.GetInfoLabels'
 ]);
 
+// The setup wizard on the options page needs a few more commands, each held to
+// exactly what the wizard does with it.
+const SETUP_WINDOWS = new Set(['filemanager', 'addonbrowser', 'systemsettings']);
+const SETUP_ADDONS = new Set([HELPER_ID, 'repository.sharekodi']);
+function setupAllowed(method, p) {
+  switch (method) {
+    case 'Files.GetSources': return true;
+    case 'Addons.GetAddonDetails': return SETUP_ADDONS.has(p.addonid);
+    case 'Addons.SetAddonEnabled': return SETUP_ADDONS.has(p.addonid) && p.enabled === true;
+    case 'Settings.GetSettingValue': return p.setting === 'addons.unknownsources';
+    // Kodi itself asks on the TV before turning this on.
+    case 'Settings.SetSettingValue': return p.setting === 'addons.unknownsources' && p.value === true;
+    case 'GUI.ActivateWindow': return SETUP_WINDOWS.has(p.window) && p.parameters === undefined;
+    default: return false;
+  }
+}
+
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   (async () => {
     await i18nReady;
     switch (msg.type) {
       case 'rpc':
-        if (!REMOTE_METHODS.has(msg.method)) throw new Error(t('err_not_allowed'));
+        if (!REMOTE_METHODS.has(msg.method) && !setupAllowed(msg.method, msg.params || {})) {
+          throw new Error(t('err_not_allowed'));
+        }
         return kodiRpc(msg.method, msg.params);
       case 'found': { // from content/bridge.js: something hook.js found inside the page
         const tabId = sender.tab?.id;
