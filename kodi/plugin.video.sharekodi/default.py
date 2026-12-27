@@ -19,8 +19,10 @@ MIME = {'hls': 'application/vnd.apple.mpegurl', 'dash': 'application/dash+xml'}
 
 # Notifications follow Kodi's interface language: Turkish, otherwise English.
 TEXTS = {
-    'tr': {'no_item': 'Video bilgisi alınamadı', 'no_service': 'ShareKodi servisi çalışmıyor'},
-    'en': {'no_item': "Couldn't get the video details", 'no_service': "The ShareKodi service isn't running"},
+    'tr': {'no_item': 'Video bilgisi alınamadı', 'no_service': 'ShareKodi servisi çalışmıyor',
+           'how': "Bu eklenti kendi başına açılmaz. Videoyu bilgisayardaki tarayıcıda ShareKodi eklentisiyle gönder: videoya sağ tıkla → Kodi'ye gönder."},
+    'en': {'no_item': "Couldn't get the video details", 'no_service': "The ShareKodi service isn't running",
+           'how': "This add-on isn't opened on its own. Send a video from your browser with the ShareKodi extension: right-click the video → Send to Kodi."},
 }
 
 
@@ -40,6 +42,11 @@ def fail(handle, key):
 def main():
     handle = int(sys.argv[1])
     params = dict(parse_qsl(sys.argv[2].lstrip('?')))
+    if not params.get('id'):
+        # Opened from the Video add-ons list: explain instead of failing
+        xbmcgui.Dialog().ok('ShareKodi Helper', text('how'))
+        xbmcplugin.endOfDirectory(handle, succeeded=False)
+        return
     item = common.wait_item(params.get('id', ''))
     if not item:
         fail(handle, 'no_item')

@@ -281,6 +281,38 @@ async function helperReady() {
 const MAX_SUBS_SENT = 8;
 
 // Hands everything to the helper through Kodi's own JSON-RPC, then plays its plugin URL.
+// Kodi refuses JSON-RPC requests over 64 KB (MAX_HTTP_POST_SIZE); stay well under it.
+const STAGE_LIMIT = 48 * 1024;
+const PART_LIMIT = 40 * 1024;
+
+function utf8Length(s) {
+  return new TextEncoder().encode(s).length;
+}
+
+// Pieces whose JSON-encoded size stays under PART_LIMIT.
+function splitForRpc(text) {
+  const parts = [];
+  let i = 0;
+  while (i < text.length) {
+    let n = Math.min(PART_LIMIT, text.length - i);
+    while (n > 1 && utf8Length(JSON.stringify(text.slice(i, i + n))) > PART_LIMIT) n = Math.floor(n / 2);
+    // don't cut a surrogate pair in half
+    const c = text.charCodeAt(i + n - 1);
+    if (n > 1 && c >= 0xd800 && c <= 0xdbff) n--;
+    parts.push(text.slice(i, i + n));
+    i += n;
+  }
+  return parts;
+}
+
+function versionAtLeast(v, min) {
+  const a = String(v || '0').split('.').map(Number), b = min.split('.').map(Number);
+  for (let k = 0; k < Math.max(a.length, b.length); k++) {
+    if ((a[k] || 0) !== (b[k] || 0)) return (a[k] || 0) > (b[k] || 0);
+  }
+  return true;
+}
+
 // True when every absolute address in the playlist is on the same host as `url`.
 function sameHostOnly(text, url) {
   let host;
@@ -314,6 +346,23 @@ async function playViaHelper(tg) {
     playlist: tg.content || '',
     title: tg.title || ''
   };
+  if (utf8Length(JSON.stringify(data)) > STAGE_LIMIT && data.playlist) {
+    // Kodi's JSON-RPC takes at most 64 KB per request: send the playlist in parts
+    // (helper 1.0.1+). An older helper gets the playlist's own address instead.
+    if (versionAtLeast((await helperStatus()).version, '1.0.1')) {
+      const parts = splitForRpc(data.playlist);
+      data.playlist = '';
+      data.parts = parts.length;
+      for (let index = 0; index < parts.length; index++) {
+        await kodiRpc('JSONRPC.NotifyAll', { sender: 'sharekodi', message: 'stagepart', data: { id, index, text: parts[index] } });
+      }
+    } else if (/^https?:/i.test(tg.file)) {
+      data.playlist = '';
+      data.url = tg.file;
+    } else {
+      throw new Error(t('err_helper_update'));
+    }
+  }
   await kodiRpc('JSONRPC.NotifyAll', { sender: 'sharekodi', message: 'stage', data });
   return kodiRpc('Player.Open', { item: { file: `plugin://${HELPER_ID}/?id=${id}` } });
 }

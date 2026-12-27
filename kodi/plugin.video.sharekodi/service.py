@@ -9,6 +9,7 @@
 import json
 import os
 import threading
+import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 import xbmc
@@ -37,14 +38,76 @@ class Handler(SimpleHTTPRequestHandler):
         pass
 
 
+MAX_PARTS = 64          # 64 x ~40 KB: far more than any playlist needs
+PART_TTL = 60.0         # seconds a half-received item is kept
+
+
 class Service(xbmc.Monitor):
+    """Kodi's JSON-RPC takes at most 64 KB per request, so the extension sends a large
+    playlist as numbered "stagepart" notifications plus one "stage" that says how many
+    parts there are. They may arrive in any order; the item is staged once all are in."""
+
+    def __init__(self):
+        super().__init__()
+        self.lock = threading.Lock()
+        self.parts = {}     # id -> {index: text}
+        self.waiting = {}   # id -> (payload, count)
+        self.seen = {}      # id -> first time seen, for dropping leftovers
+
     def onNotification(self, sender, method, data):
-        if sender != 'sharekodi' or not method.endswith('stage'):
+        if sender != 'sharekodi':
             return
         try:
-            common.stage(json.loads(data))
+            if method.endswith('stagepart'):
+                self.add_part(json.loads(data))
+            elif method.endswith('stage'):
+                self.add_stage(json.loads(data))
         except Exception as e:
             common.log('stage failed: %s' % e, xbmc.LOGERROR)
+
+    def add_stage(self, payload):
+        count = int(payload.pop('parts', 0) or 0)
+        if count <= 0:
+            common.stage(payload)
+            return
+        item_id = str(payload.get('id', ''))
+        if not common.ID_RE.match(item_id) or count > MAX_PARTS:
+            return
+        with self.lock:
+            self.waiting[item_id] = (payload, count)
+            self.seen.setdefault(item_id, time.time())
+        self.finish(item_id)
+
+    def add_part(self, part):
+        item_id = str(part.get('id', ''))
+        index = int(part.get('index', -1))
+        text = part.get('text', '')
+        if not common.ID_RE.match(item_id) or not 0 <= index < MAX_PARTS or not isinstance(text, str):
+            return
+        with self.lock:
+            self.drop_old()
+            self.parts.setdefault(item_id, {})[index] = text
+            self.seen.setdefault(item_id, time.time())
+        self.finish(item_id)
+
+    def finish(self, item_id):
+        with self.lock:
+            waiting = self.waiting.get(item_id)
+            got = self.parts.get(item_id, {})
+            if not waiting or len(got) < waiting[1]:
+                return
+            payload, count = self.waiting.pop(item_id)
+            parts = self.parts.pop(item_id)
+            self.seen.pop(item_id, None)
+        payload['playlist'] = ''.join(parts[i] for i in range(count))
+        common.stage(payload)
+
+    def drop_old(self):
+        limit = time.time() - PART_TTL
+        for item_id in [k for k, t in self.seen.items() if t < limit]:
+            self.parts.pop(item_id, None)
+            self.waiting.pop(item_id, None)
+            self.seen.pop(item_id, None)
 
 
 def main():
