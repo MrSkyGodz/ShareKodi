@@ -217,6 +217,7 @@ function renderIdle() {
   $('barFill').style.width = '0';
   $('tNow').textContent = $('tTotal').textContent = '0:00';
   $('copyNow').hidden = true;
+  closeTrackMenu();
   $('subName').textContent = $('audioName').textContent = '–';
 }
 
@@ -319,6 +320,92 @@ const ACTIONS = {
   }
 };
 
+// ---- subtitle / audio picker
+
+let menuType = null;
+
+function trackLabel(track, n) {
+  const lang = langName(track.language);
+  const name = String(track.name || '').trim();
+  return {
+    main: lang || name || t('track_n', { n }),
+    // the track's own name when it says more than the language
+    sub: name && name.toLowerCase() !== (lang || '').toLowerCase() ? name : ''
+  };
+}
+
+function trackOption(text, selected, onPick) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'track-opt';
+  b.setAttribute('role', 'option');
+  b.setAttribute('aria-selected', String(selected));
+  const mark = document.createElement('span');
+  mark.className = 'mark';
+  const box = document.createElement('span');
+  box.className = 'opt-text';
+  const main = document.createElement('b');
+  main.textContent = text.main;
+  box.append(main);
+  if (text.sub) {
+    const sub = document.createElement('span');
+    sub.textContent = text.sub;
+    box.append(sub);
+  }
+  b.append(mark, box);
+  b.onclick = () => { closeTrackMenu(); run(onPick); };
+  return b;
+}
+
+function openTrackMenu(type) {
+  if (menuType === type) { closeTrackMenu(); return; }
+  if (player == null || !props) { setStatus(t('nothing_playing')); return; }
+  closeTrackMenu();
+  menuType = type;
+  const list = $('trackMenuList');
+  list.textContent = '';
+  if (type === 'sub') {
+    $('trackMenuTitle').textContent = t('subtitle');
+    const subs = props.subtitles || [];
+    const on = !!props.subtitleenabled;
+    list.append(trackOption({ main: t('off') }, !on,
+      () => rpc('Player.SetSubtitle', { playerid: player, subtitle: 'off' })));
+    if (subs.length) {
+      subs.forEach((s, i) => list.append(trackOption(trackLabel(s, i + 1), on && props.currentsubtitle?.index === s.index,
+        () => rpc('Player.SetSubtitle', { playerid: player, subtitle: s.index, enable: true }))));
+    } else {
+      // Kodi doesn't always list an external subtitle file: plain on still works
+      list.append(trackOption({ main: t('on'), sub: t('no_tracks') }, on,
+        () => rpc('Player.SetSubtitle', { playerid: player, subtitle: 'on' })));
+    }
+  } else {
+    $('trackMenuTitle').textContent = t('audio');
+    const streams = props.audiostreams || [];
+    if (!streams.length) {
+      const p = document.createElement('p');
+      p.className = 'track-menu-title';
+      p.textContent = t('no_tracks');
+      list.append(p);
+    }
+    streams.forEach((a, i) => {
+      const text = trackLabel(a, i + 1);
+      if (a.channels) text.sub = [text.sub, a.channels + 'ch'].filter(Boolean).join(', ');
+      list.append(trackOption(text, props.currentaudiostream?.index === a.index,
+        () => rpc('Player.SetAudioStream', { playerid: player, stream: a.index })));
+    });
+  }
+  $('trackMenu').hidden = false;
+  $(type === 'sub' ? 'subBtn' : 'audioBtn').setAttribute('aria-expanded', 'true');
+  (list.querySelector('[aria-selected="true"]') || list.querySelector('button'))?.focus();
+}
+
+function closeTrackMenu() {
+  if (!menuType) return;
+  $(menuType === 'sub' ? 'subBtn' : 'audioBtn').setAttribute('aria-expanded', 'false');
+  menuType = null;
+  $('trackMenu').hidden = true;
+}
+
 async function run(fn) {
   try {
     await fn();
@@ -331,6 +418,12 @@ async function run(fn) {
 function wireRemote() {
   document.querySelectorAll('[data-rpc]').forEach(b => {
     b.onclick = () => run(() => rpc(b.dataset.rpc));
+  });
+  document.querySelectorAll('[data-menu]').forEach(b => {
+    b.onclick = () => openTrackMenu(b.dataset.menu);
+  });
+  document.addEventListener('click', e => {
+    if (menuType && !e.target.closest('#trackMenu, [data-menu]')) closeTrackMenu();
   });
   document.querySelectorAll('[data-act]').forEach(b => {
     b.onclick = () => run(ACTIONS[b.dataset.act]);
@@ -401,6 +494,15 @@ function wireRemote() {
     if (e.target.closest('button')) e.preventDefault();
   });
   document.addEventListener('keydown', e => {
+    if (menuType) {
+      // inside the picker: arrows move, Enter picks (button default), Esc closes
+      const opts = [...$('trackMenuList').querySelectorAll('button')];
+      const i = opts.indexOf(document.activeElement);
+      if (e.key === 'Escape') { e.preventDefault(); closeTrackMenu(); }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); opts[Math.min(i + 1, opts.length - 1)]?.focus(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); opts[Math.max(i - 1, 0)]?.focus(); }
+      return;
+    }
     if ($('paneRemote').hidden || e.target === box || e.ctrlKey || e.metaKey || e.altKey) return;
     const fn = KEYS[e.key];
     if (!fn) return;
