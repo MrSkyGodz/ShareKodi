@@ -22,7 +22,8 @@
   // Root-relative stream paths inside quotes, e.g. "/hls/master.m3u8" in an API answer.
   const REL_STREAM_RE = /["'](\/[^\s"'<>()]+?\.(?:m3u8|mpd)(?:\?[^\s"'<>()]*)?)["']/gi;
   // Responses that are never a playlist: don't spend time peeking into them.
-  const NOT_PLAYLIST_CT = /image\/|font\/|text\/css|javascript|text\/html|video\/|audio\/|application\/(?:wasm|pdf|zip)/i;
+  // text/html is not skipped: some servers label playlists and subtitles that way (PHP's default).
+  const NOT_PLAYLIST_CT = /image\/|font\/|text\/css|javascript|video\/|audio\/|application\/(?:wasm|pdf|zip)/i;
   const JSON_CT = /json/i;
   const MAX_PEEK = 2048;
   const MAX_JSON = 2 * 1024 * 1024;
