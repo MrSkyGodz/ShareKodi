@@ -83,7 +83,18 @@ function formatNote(note, helper) {
   return String(note || '').split(';').filter(Boolean).filter(p => !(helper && (p === 'sepaudio' || p === 'memonly'))).map(p => {
     if (p.startsWith('res=')) return p.slice(4);
     return t('note_' + p);
-  }).join(' · ');
+  }).join(', ');
+}
+
+// "https://cdn.x.net/a/b/master.m3u8?t=1" -> "cdn.x.net/…/master.m3u8": the file name stays visible.
+function shortUrl(url) {
+  try {
+    const u = new URL(url);
+    const parts = u.pathname.split('/').filter(Boolean);
+    return [u.host, parts.length > 1 ? '…' : '', parts.pop()].filter(Boolean).join('/');
+  } catch {
+    return url;
+  }
 }
 
 function chip(text, cls = '', title = '') {
@@ -125,16 +136,16 @@ function row(m) {
   chips.className = 'chips';
   const isSub = m.kind === 'Altyazı';
   const ln = langName(m.lang);
-  const lang = isSub ? [ln, m.label && m.label.toLowerCase() !== ln.toLowerCase() ? m.label : ''].filter(Boolean).join(' · ') : '';
+  const lang = isSub ? [ln, m.label && m.label.toLowerCase() !== ln.toLowerCase() ? m.label : ''].filter(Boolean).join(', ') : '';
   chips.append(chip(isSub && lang ? lang : t('kind_' + m.kind), 'kind'));
-  chips.append(chip(m.frameId === 0 ? t('frame_main') : t('frame_iframe')));
+  if (m.frameId !== 0) chips.append(chip('iframe'));
   const how = m.how || 'ağ';
   chips.append(chip(t('how_' + how), '', t('howtip_' + how)));
   meta.append(chips);
 
   const url = document.createElement('span');
   url.className = 'url';
-  url.textContent = m.url.startsWith('blob:') ? t('memory_label') : m.url;
+  url.textContent = m.url.startsWith('blob:') ? t('memory_label') : shortUrl(m.url);
   url.title = m.url;
   meta.append(url);
 
@@ -170,6 +181,7 @@ function renderVideos() {
   $('list').replaceChildren(...videos.map(row));
   $('subs').replaceChildren(...subs.map(row));
   $('subsTitle').hidden = !subs.length;
+  $('helperNote').hidden = !subs.length || !helperOn;
   $('empty').hidden = videos.length > 0 || !$('sendPage').hidden;
 }
 
@@ -177,10 +189,10 @@ async function showHelperBanner() {
   const res = await msg({ type: 'helper' });
   const h = res.ok ? res.result : {};
   helperOn = !!h.enabled;
-  $('helper').hidden = false;
-  $('helper').textContent = h.enabled ? t('helper_on', { v: h.version })
-    : h.installed ? t('helper_disabled') : t('helper_missing');
-  $('helper').className = h.enabled ? 'banner good' : 'banner';
+  // A working helper is only worth a line next to the subtitles; a problem gets the banner.
+  $('helper').hidden = helperOn;
+  $('helper').textContent = h.installed ? t('helper_disabled') : t('helper_missing');
+  $('helperNote').textContent = t('helper_on');
   if (helperOn) renderVideos();
 }
 
@@ -208,12 +220,15 @@ function clock(tm) {
   return tm.hours ? `${tm.hours}:${mm}:${ss}` : `${tm.minutes}:${ss}`;
 }
 
-function renderIdle() {
+function renderIdle(offline) {
   player = null;
   props = null;
   nowFile = '';
-  $('now').classList.add('idle');
-  $('nowTitle').textContent = t('now_idle');
+  $('paneRemote').classList.add('idle');
+  $('nowTitle').textContent = t(offline ? 'now_offline' : 'now_idle');
+  $('nowTitle').title = offline || '';
+  $('seekTip').hidden = true;
+  $('bar').setAttribute('aria-valuenow', '0');
   $('barFill').style.width = '0';
   $('tNow').textContent = $('tTotal').textContent = '0:00';
   $('copyNow').hidden = true;
@@ -226,6 +241,7 @@ function renderVolume(app) {
   $('volFill').style.width = (app.volume ?? 0) + '%';
   $('volNum').textContent = app.muted ? '0' : String(app.volume ?? '–');
   document.querySelector('.vol').classList.toggle('muted', !!app.muted);
+  document.querySelector('[data-act="mute"]').setAttribute('aria-pressed', String(!!app.muted));
   document.querySelector('.vol').setAttribute('aria-valuenow', String(app.volume ?? 0));
 }
 
@@ -260,8 +276,9 @@ async function refreshNow() {
     props = pr;
     const item = it?.item || {};
     nowFile = (item.file || '').split('|')[0];
-    $('now').classList.remove('idle');
+    $('paneRemote').classList.remove('idle');
     $('nowTitle').textContent = item.title || item.label || safeDecode(nowFile.split(/[/?#]/).filter(Boolean).pop() || '') || 'Kodi';
+    $('nowTitle').title = $('nowTitle').textContent;
     $('copyNow').hidden = !/^https?:/i.test(nowFile);
     $('barFill').style.width = (pr.percentage || 0) + '%';
     $('bar').setAttribute('aria-valuenow', String(Math.round(pr.percentage || 0)));
@@ -277,7 +294,7 @@ async function refreshNow() {
     const au = pr.currentaudiostream;
     $('audioName').textContent = au ? (langName(au.language) || au.name || '–') : '–';
   } catch (e) {
-    renderIdle();
+    renderIdle(e.message);
     setDot(false);
   } finally {
     refreshing = false;
@@ -436,6 +453,20 @@ function wireRemote() {
     run(() => rpc('Player.Seek', { playerid: player, value: { percentage } }));
   };
 
+  // Time under the pointer, so a click on the bar is not a guess.
+  $('bar').onmousemove = e => {
+    const total = props?.totaltime;
+    if (!total) return;
+    const r = $('bar').getBoundingClientRect();
+    const at = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+    const s = Math.round(at * (total.hours * 3600 + total.minutes * 60 + total.seconds));
+    const tip = $('seekTip');
+    tip.textContent = clock({ hours: Math.floor(s / 3600), minutes: Math.floor(s / 60) % 60, seconds: s % 60 });
+    tip.style.left = Math.min(r.width - 24, Math.max(24, at * r.width)) + 'px';
+    tip.hidden = false;
+  };
+  $('bar').onmouseleave = () => { $('seekTip').hidden = true; };
+
   $('copyNow').onclick = async () => {
     await navigator.clipboard.writeText(nowFile);
     setStatus(t('copied'), 'ok');
@@ -443,7 +474,11 @@ function wireRemote() {
 
   // Typing box: text goes to Kodi's open keyboard; a link plays the video.
   const box = $('typeText');
-  const updateMode = () => { $('typeSend').textContent = URL_RE.test(box.value.trim()) ? t('type_play') : t('type_send'); };
+  const updateMode = () => {
+    const link = URL_RE.test(box.value.trim());
+    $('typeSend').textContent = t(link ? 'type_play' : 'type_send');
+    $('typeSend').classList.toggle('play', link);
+  };
   box.addEventListener('input', updateMode);
 
   $('paste').onclick = async () => {
@@ -478,7 +513,7 @@ function wireRemote() {
     updateMode();
   };
 
-  // Keyboard as remote (not while typing in the box).
+  // Keyboard as remote, on both tabs (not while typing in the box).
   const KEYS = {
     ArrowUp: () => rpc('Input.Up'), ArrowDown: () => rpc('Input.Down'),
     ArrowLeft: () => rpc('Input.Left'), ArrowRight: () => rpc('Input.Right'),
@@ -488,12 +523,20 @@ function wireRemote() {
     '[': ACTIONS.back30, ']': ACTIONS.fwd30,
     h: () => rpc('Input.Home'), c: () => rpc('Input.ContextMenu'), i: () => rpc('Input.Info')
   };
-  // A mouse click must not leave focus on the button: Enter would then press that
-  // button again (e.g. an arrow) instead of sending OK to Kodi.
-  $('paneRemote').addEventListener('mousedown', e => {
-    if (e.target.closest('button')) e.preventDefault();
+  // A mouse click must not leave focus behind (tabs, gear, keys, the text box):
+  // Enter would then press that control again instead of sending OK to Kodi.
+  // Keyboard focus (Tab) and the track list's own focus are not affected.
+  // Chrome also focuses the first button by itself when the popup opens, so a focused
+  // button only gets Enter/space if the user reached it with Tab.
+  let tabbed = false;
+  document.addEventListener('mousedown', e => {
+    tabbed = false;
+    if (!e.target.closest('button')) return;
+    e.preventDefault();
+    document.activeElement?.blur();
   });
   document.addEventListener('keydown', e => {
+    if (e.key === 'Tab') tabbed = true;
     if (menuType) {
       // inside the picker: arrows move, Enter picks (button default), Esc closes
       const opts = [...$('trackMenuList').querySelectorAll('button')];
@@ -503,13 +546,28 @@ function wireRemote() {
       else if (e.key === 'ArrowUp') { e.preventDefault(); opts[Math.max(i - 1, 0)]?.focus(); }
       return;
     }
-    if ($('paneRemote').hidden || e.target === box || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target.matches('input, textarea, select') || e.ctrlKey || e.metaKey || e.altKey) return;
     const fn = KEYS[e.key];
     if (!fn) return;
-    // Enter/space on a focused button already click it; don't send twice.
-    if ((e.key === 'Enter' || e.key === ' ') && e.target.tagName === 'BUTTON') return;
+    // Enter/space on a button reached with Tab already clicks it; don't send twice.
+    if (tabbed && (e.key === 'Enter' || e.key === ' ') && e.target.tagName === 'BUTTON') return;
     e.preventDefault();
-    run(fn);
+    // The Videos tab doesn't poll Kodi: read what is playing before acting on it.
+    run(async () => {
+      if ($('paneRemote').hidden) await refreshNow();
+      await fn();
+    });
+  });
+}
+
+// Tooltips carry the keyboard shortcut; visible labels already name the button.
+function keyHints() {
+  document.querySelectorAll('[data-key]').forEach(b => {
+    const key = b.dataset.key.startsWith('key_') ? t(b.dataset.key) : b.dataset.key;
+    b.title = `${b.title || b.textContent.trim()} (${key})`;
+  });
+  document.querySelectorAll('[data-next]').forEach(b => {
+    b.title = `${b.title} (${t('key_next', { k: b.dataset.next })})`;
   });
 }
 
@@ -518,6 +576,7 @@ function wireRemote() {
 async function init() {
   await initI18n();
   applyI18n();
+  keyHints();
   $('typeSend').textContent = t('type_send');
 
   $('options').onclick = () => chrome.runtime.openOptionsPage();

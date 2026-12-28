@@ -20,11 +20,12 @@
   </header>
 
   <!-- Videos -->
-  <section id="paneVideos" role="tabpanel" aria-labelledby="tabVideos" class="pane">
+  <section id="paneVideos" role="tabpanel" aria-labelledby="tabVideos" class="pane videos">
     <p id="helper" class="banner" hidden></p>
     <button id="sendPage" class="primary wide" hidden data-i18n="send_youtube"></button>
     <ul id="list" class="media"></ul>
     <h2 id="subsTitle" class="group" hidden data-i18n="subs_title"></h2>
+    <p id="helperNote" class="subs-note" hidden></p>
     <ul id="subs" class="media"></ul>
     <div id="empty" class="empty" hidden>
       <p class="empty-title" data-i18n="empty_title"></p>
@@ -33,7 +34,7 @@
   </section>
 
   <!-- Remote -->
-  <section id="paneRemote" role="tabpanel" aria-labelledby="tabRemote" class="pane remote" data-i18n-title="keys_hint" hidden>
+  <section id="paneRemote" role="tabpanel" aria-labelledby="tabRemote" class="pane remote" hidden>
     <div class="now" id="now">
       <div class="now-row">
         <p class="now-title" id="nowTitle" data-i18n="now_idle"></p>
@@ -42,73 +43,77 @@
         </button>
       </div>
       <div class="bar" id="bar" role="slider" tabindex="0" data-i18n-aria="seek_label" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-        <span class="fill" id="barFill"></span>
+        <span class="track-line"><span class="fill" id="barFill"></span></span>
+        <span class="seek-tip" id="seekTip" aria-hidden="true" hidden></span>
       </div>
       <div class="times"><span id="tNow">0:00</span><span id="tTotal">0:00</span></div>
     </div>
 
-    <div class="pad-wrap">
-      <button class="corner tl" data-rpc="Input.Back" data-i18n-title="back">
+    <div class="transport">
+      <button class="key" data-act="back30" data-key="[" data-i18n-title="back30" data-i18n-aria="back30">
+        <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg><small>30</small>
+      </button>
+      <button class="key main-key" data-act="playpause" data-key="key_space" data-i18n-title="playpause" data-i18n-aria="playpause">
+        <svg viewBox="0 0 24 24" class="fill-icon" id="ppIcon"><path d="M7 5v14l11-7z"/></svg>
+      </button>
+      <button class="key" data-act="fwd30" data-key="]" data-i18n-title="fwd30" data-i18n-aria="fwd30">
+        <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg><small>30</small>
+      </button>
+      <button class="key stop-key" data-act="stop" data-key="X" data-i18n-title="stop" data-i18n-aria="stop">
+        <svg viewBox="0 0 24 24" class="fill-icon"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
+      </button>
+    </div>
+
+    <div class="track-wrap">
+      <div class="tracks">
+        <button class="track" id="subBtn" data-menu="sub" data-next="S" data-i18n-title="sub_pick" aria-haspopup="listbox" aria-expanded="false">
+          <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15h4M13 15h4M7 11h10"/></svg>
+          <span class="track-text"><span data-i18n="subtitle"></span><b id="subName">–</b></span>
+          <svg class="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <button class="track" id="audioBtn" data-menu="audio" data-next="A" data-i18n-title="audio_pick" aria-haspopup="listbox" aria-expanded="false">
+          <svg viewBox="0 0 24 24"><path d="M3 10v4M7 7v10M11 4v16M15 8v8M19 11v2"/></svg>
+          <span class="track-text"><span data-i18n="audio"></span><b id="audioName">–</b></span>
+          <svg class="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+      </div>
+
+      <div class="track-menu" id="trackMenu" role="listbox" hidden>
+        <p class="track-menu-title" id="trackMenuTitle"></p>
+        <div class="track-menu-list" id="trackMenuList"></div>
+      </div>
+    </div>
+
+    <div class="nav">
+      <button class="side back" data-rpc="Input.Back" data-key="Backspace">
         <svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg><span data-i18n="back"></span>
       </button>
-      <button class="corner tr" data-rpc="Input.Home" data-i18n-title="home">
+      <button class="side" data-rpc="Input.Home" data-key="H">
         <svg viewBox="0 0 24 24"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg><span data-i18n="home"></span>
       </button>
-      <button class="corner bl" data-rpc="Input.ContextMenu" data-i18n-title="menu">
-        <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span data-i18n="menu"></span>
-      </button>
-      <button class="corner br" data-rpc="Input.Info" data-i18n-title="info">
-        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg><span data-i18n="info"></span>
-      </button>
-
       <div class="pad" role="group" data-i18n-aria="dpad">
         <button class="arrow up" data-rpc="Input.Up" data-i18n-aria="up"><svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button>
         <button class="arrow right" data-rpc="Input.Right" data-i18n-aria="right"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
         <button class="arrow down" data-rpc="Input.Down" data-i18n-aria="down"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
         <button class="arrow left" data-rpc="Input.Left" data-i18n-aria="left"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
-        <button class="ok" data-rpc="Input.Select" data-i18n-aria="ok">OK</button>
+        <button class="ok" data-rpc="Input.Select" data-key="Enter" data-i18n-aria="ok">OK</button>
       </div>
-    </div>
-
-    <div class="row transport">
-      <button class="key" data-act="back30" data-i18n-title="back30" data-i18n-aria="back30">
-        <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg><small>30</small>
+      <button class="side" data-rpc="Input.ContextMenu" data-key="C">
+        <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span data-i18n="menu"></span>
       </button>
-      <button class="key main-key" data-act="playpause" data-i18n-title="playpause" data-i18n-aria="playpause">
-        <svg viewBox="0 0 24 24" class="fill-icon" id="ppIcon"><path d="M7 5v14l11-7z"/></svg>
-      </button>
-      <button class="key" data-act="stop" data-i18n-title="stop" data-i18n-aria="stop">
-        <svg viewBox="0 0 24 24" class="fill-icon"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
-      </button>
-      <button class="key" data-act="fwd30" data-i18n-title="fwd30" data-i18n-aria="fwd30">
-        <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg><small>30</small>
+      <button class="side" data-rpc="Input.Info" data-key="I">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg><span data-i18n="info"></span>
       </button>
     </div>
 
-    <div class="row volume">
-      <button class="key" data-act="mute" data-i18n-title="mute" data-i18n-aria="mute">
-        <svg viewBox="0 0 24 24" id="muteIcon"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/></svg>
+    <div class="volume">
+      <button class="key" data-act="mute" data-key="M" aria-pressed="false" data-i18n-title="mute" data-i18n-aria="mute">
+        <svg viewBox="0 0 24 24" id="muteIcon"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="wave" d="M16.5 8.5a5 5 0 0 1 0 7"/><path class="cross" d="m16.5 9.5 5 5m0-5-5 5"/></svg>
       </button>
-      <button class="key" data-act="voldown" data-i18n-title="voldown" data-i18n-aria="voldown"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
+      <button class="key" data-act="voldown" data-key="−" data-i18n-title="voldown" data-i18n-aria="voldown"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
       <div class="vol" role="meter" data-i18n-aria="volume" aria-valuemin="0" aria-valuemax="100"><span id="volFill"></span></div>
       <span class="vol-num" id="volNum">–</span>
-      <button class="key" data-act="volup" data-i18n-title="volup" data-i18n-aria="volup"><svg viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button>
-    </div>
-
-    <div class="row tracks">
-      <button class="track" id="subBtn" data-menu="sub" data-i18n-title="sub_pick" aria-haspopup="listbox" aria-expanded="false">
-        <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15h4M13 15h4M7 11h10"/></svg>
-        <span class="track-text"><span data-i18n="subtitle"></span><b id="subName">–</b></span>
-      </button>
-      <button class="track" id="audioBtn" data-menu="audio" data-i18n-title="audio_pick" aria-haspopup="listbox" aria-expanded="false">
-        <svg viewBox="0 0 24 24"><path d="M3 10v4M7 7v10M11 4v16M15 8v8M19 11v2"/></svg>
-        <span class="track-text"><span data-i18n="audio"></span><b id="audioName">–</b></span>
-      </button>
-    </div>
-
-    <div class="track-menu" id="trackMenu" role="listbox" hidden>
-      <p class="track-menu-title" id="trackMenuTitle"></p>
-      <div class="track-menu-list" id="trackMenuList"></div>
+      <button class="key" data-act="volup" data-key="+" data-i18n-title="volup" data-i18n-aria="volup"><svg viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button>
     </div>
 
     <form class="type" id="typeForm" autocomplete="off">
