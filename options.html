@@ -140,6 +140,29 @@
         </div>
       </section>
 
+      <!-- History -->
+      <section class="block" aria-labelledby="hHistory">
+        <div class="about">
+          <h2 id="hHistory" data-i18n="opt_history"></h2>
+          <p class="desc" data-i18n="opt_history_hint"></p>
+        </div>
+        <div class="controls">
+          <div class="fields">
+            <label class="f"><span data-i18n="opt_history_keep"></span><select id="historyHours">
+              <option value="0" data-i18n="hist_keep_off"></option>
+              <option value="1" data-i18n="hist_keep_1h"></option>
+              <option value="24" data-i18n="hist_keep_1d"></option>
+              <option value="168" data-i18n="hist_keep_7d"></option>
+              <option value="720" data-i18n="hist_keep_30d"></option>
+            </select></label>
+          </div>
+          <div class="actions">
+            <button class="btn small" id="historyClear" data-i18n="opt_history_clear"></button>
+            <span class="sub" id="historyInfo"></span>
+          </div>
+        </div>
+      </section>
+
       <!-- Login sites -->
       <section class="block" aria-labelledby="hLogin">
         <div class="about">

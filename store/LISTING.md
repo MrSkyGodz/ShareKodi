@@ -73,7 +73,7 @@ Send the video playing on the current web page to the user's own Kodi media cent
 
 **Permission justifications:**
 - **contextMenus:** Adds "Send to Kodi" to the right-click menu on videos, links and pages.
-- **storage:** Saves the Kodi address, login and preferences, and keeps the list of videos found in each open tab until the tab is closed.
+- **storage:** Saves the Kodi address, login and preferences, keeps the list of videos found in each open tab until the tab is closed or goes to another page, and keeps a history of found videos on this computer for the time the user chooses (off to 30 days, 1 day by default; incognito is never saved) so they can be sent again.
 - **webRequest:** Sees which video and subtitle files a page loads (including inside embedded players), and the Referer the browser sends with them, so the right file can be passed to Kodi. Requests are only observed, never blocked or changed.
 - **notifications:** Tells the user whether a video started on Kodi or why it failed, when sending from the right-click menu or a keyboard shortcut.
 - **cookies:** Only when the user turns on "send session cookies" in settings (off by default): passes the site's cookies to Kodi so it can play videos from sites that need a login.
@@ -82,7 +82,7 @@ Send the video playing on the current web page to the user's own Kodi media cent
 - **Remote code:** No. All code is in the package.
 
 **Data usage (check these):**
-- Collected data types: "Authentication information" (the Kodi user name and password, stored locally only) and "Website content" (video addresses found on the page). Both are used only for the extension's single purpose and are sent only to the user's own Kodi.
+- Collected data types: "Authentication information" (the Kodi user name and password, stored locally only), "Website content" (video addresses found on the page) and "Web history" (the found videos kept with their page title and address in the local history). All are used only for the extension's single purpose and are sent only to the user's own Kodi.
 - Certify: not sold to third parties; not used for unrelated purposes; not used for creditworthiness.
 
 **Privacy policy URL:** https://mrskygodz.github.io/ShareKodi/privacy.html

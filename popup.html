@@ -13,6 +13,7 @@
     <div class="tabs" role="tablist" data-i18n-aria="tabs_label">
       <button role="tab" id="tabVideos" aria-controls="paneVideos" aria-selected="true" data-i18n="tab_videos"></button>
       <button role="tab" id="tabRemote" aria-controls="paneRemote" aria-selected="false" data-i18n="tab_remote"></button>
+      <button role="tab" id="tabHistory" aria-controls="paneHistory" aria-selected="false" data-i18n="tab_history"></button>
     </div>
     <button class="icon-btn ghost" id="options" data-i18n-title="settings" data-i18n-aria="settings">
       <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
@@ -30,6 +31,15 @@
     <div id="empty" class="empty" hidden>
       <p class="empty-title" data-i18n="empty_title"></p>
       <p data-i18n="empty_body"></p>
+    </div>
+  </section>
+
+  <!-- History -->
+  <section id="paneHistory" role="tabpanel" aria-labelledby="tabHistory" class="pane videos history" hidden>
+    <div id="histGroups"></div>
+    <div id="histEmpty" class="empty" hidden>
+      <p class="empty-title" id="histEmptyTitle"></p>
+      <p id="histEmptyBody"></p>
     </div>
   </section>
 

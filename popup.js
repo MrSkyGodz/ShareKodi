@@ -27,13 +27,17 @@ async function rpc(method, params) {
 
 let pollTimer = null;
 
+const TABS = { videos: ['tabVideos', 'paneVideos'], remote: ['tabRemote', 'paneRemote'], history: ['tabHistory', 'paneHistory'] };
+
 function showTab(name) {
+  if (!TABS[name]) name = 'videos';
   const remote = name === 'remote';
-  $('tabVideos').setAttribute('aria-selected', String(!remote));
-  $('tabRemote').setAttribute('aria-selected', String(remote));
-  $('paneVideos').hidden = remote;
-  $('paneRemote').hidden = !remote;
+  for (const [key, [tab, pane]] of Object.entries(TABS)) {
+    $(tab).setAttribute('aria-selected', String(key === name));
+    $(pane).hidden = key !== name;
+  }
   chrome.storage.local.set({ popupTab: name });
+  if (name === 'history') loadHistory();
   clearInterval(pollTimer);
   if (remote) {
     refreshNow();
@@ -205,6 +209,85 @@ async function loadVideos(tab) {
   const res = await msg({ type: 'list', tabId: tab.id });
   found = res.ok ? res.result : [];
   renderVideos();
+}
+
+// ---------------------------------------------------------------- history
+
+function hhmm(ms) {
+  return new Date(ms).toLocaleTimeString(I18N_LANG, { hour: '2-digit', minute: '2-digit' });
+}
+
+function dayLabel(ms) {
+  const d = new Date(ms), today = new Date();
+  const days = Math.round((new Date(today.toDateString()) - new Date(d.toDateString())) / 864e5);
+  if (days === 0) return t('today');
+  if (days === 1) return t('yesterday');
+  return d.toLocaleDateString(I18N_LANG, { day: 'numeric', month: 'long' });
+}
+
+function hostOf(url) {
+  try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; }
+}
+
+function historyRow(visit, m) {
+  const li = row(m);
+  // history entries are sent from the stored copy, with that visit's own subtitles
+  const sendBtn = li.querySelector('button.primary');
+  if (sendBtn) {
+    if (m.url.startsWith('blob:') && !m.hasContent) sendBtn.remove();
+    else sendBtn.onclick = async () => {
+      sendBtn.disabled = true;
+      setStatus(t('sending'));
+      const res = await msg({ type: 'historySend', visitId: visit.id, url: m.url });
+      sendBtn.disabled = false;
+      if (res.ok) setStatus(t('playing'), 'ok');
+      else setStatus(res.error, 'error');
+    };
+  }
+  return li;
+}
+
+async function loadHistory() {
+  const res = await msg({ type: 'history' });
+  const { hours = 24, visits = [] } = res.ok ? res.result : {};
+  const groups = [];
+  let lastDay = '';
+  for (const v of visits) {
+    const videos = v.items.filter(m => m.kind !== 'Altyazı');
+    if (!videos.length) continue;
+    const day = dayLabel(v.first);
+    if (day !== lastDay) {
+      const h = document.createElement('p');
+      h.className = 'visit-day';
+      h.textContent = day;
+      groups.push(h);
+      lastDay = day;
+    }
+    const box = document.createElement('section');
+    box.className = 'visit';
+    const head = document.createElement('div');
+    head.className = 'visit-head';
+    const time = document.createElement('span');
+    time.className = 'visit-time';
+    const a = hhmm(v.first), b = hhmm(v.last);
+    time.textContent = a === b ? a : a + '–' + b;
+    const title = document.createElement('span');
+    title.className = 'visit-title';
+    title.textContent = v.title || hostOf(v.page) || v.page;
+    title.title = v.page;
+    head.append(time, title);
+    const subs = v.items.length - videos.length;
+    if (subs) head.append(chip(t('n_subs', { n: subs })));
+    const ul = document.createElement('ul');
+    ul.className = 'media';
+    ul.replaceChildren(...videos.map(m => historyRow(v, m)));
+    box.append(head, ul);
+    groups.push(box);
+  }
+  $('histGroups').replaceChildren(...groups);
+  $('histEmpty').hidden = groups.length > 0;
+  $('histEmptyTitle').textContent = t(hours ? 'hist_empty_title' : 'hist_off_title');
+  $('histEmptyBody').textContent = t(hours ? 'hist_empty_body' : 'hist_off_body');
 }
 
 // ---------------------------------------------------------------- remote
@@ -582,6 +665,7 @@ async function init() {
   $('options').onclick = () => chrome.runtime.openOptionsPage();
   $('tabVideos').onclick = () => showTab('videos');
   $('tabRemote').onclick = () => showTab('remote');
+  $('tabHistory').onclick = () => showTab('history');
   wireRemote();
 
   const [{ host }, { popupTab }] = await Promise.all([

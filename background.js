@@ -57,6 +57,7 @@ async function addMedia(tabId, entry) {
     if (entry.content && !existing.content) {
       Object.assign(existing, { content: entry.content, how: entry.how, note: entry.note || existing.note, lang: existing.lang || entry.lang || '' });
       scheduleSave(media);
+      recordHistory(tabId, existing).catch(() => {});
     }
     return;
   }
@@ -64,6 +65,7 @@ async function addMedia(tabId, entry) {
   if (list.length > MAX_PER_TAB) list.shift();
   scheduleSave(media);
   setBadge(tabId, list.length);
+  recordHistory(tabId, entry).catch(() => {});
 }
 
 // Segmented subtitles arrive as many small .vtt files from one folder: keep one per folder.
@@ -97,6 +99,93 @@ async function clearFrame(tabId, frameId) {
   setBadge(tabId, media[tabId].length);
 }
 
+// ---------- the page changed without a reload (single-page sites): start a fresh list ----------
+
+// "#section" is the same page; "#/route" and "#!route" are app pages of their own.
+function pageKey(url) {
+  const i = url.indexOf('#');
+  if (i < 0) return url;
+  return /^#[!/]/.test(url.slice(i)) ? url : url.slice(0, i);
+}
+
+const tabPage = {}; // tabId -> page the list belongs to
+
+chrome.tabs.onUpdated.addListener((tabId, info) => {
+  if (!info.url) return;
+  const page = pageKey(info.url);
+  if (tabPage[tabId] === page) return; // the reload itself already cleared it
+  tabPage[tabId] = page;
+  clearTab(tabId);
+});
+
+// ---------- history: what was found, by page visit (storage.local, on this device only) ----------
+
+const HISTORY_GAP = 30 * 60 * 1000;          // a pause this long on one page starts a new visit
+const HISTORY_MAX_VISITS = 200;
+const HISTORY_MAX_BYTES = 4 * 1024 * 1024;   // well under storage.local's 10 MB
+let historyPromise = null;
+let historySaveTimer = null;
+
+async function historyHours() {
+  const { historyHours } = await chrome.storage.sync.get({ historyHours: 24 });
+  return Number(historyHours) || 0;
+}
+
+function getHistory() {
+  historyPromise ??= chrome.storage.local.get('history').then(r => r.history || []);
+  return historyPromise;
+}
+
+// Drops visits older than the kept time; playlist and subtitle texts go first when it gets big.
+function pruneHistory(list, hours) {
+  const since = Date.now() - hours * 3600e3;
+  const kept = hours ? list.filter(v => v.last >= since).slice(-HISTORY_MAX_VISITS) : [];
+  let size = JSON.stringify(kept).length;
+  for (const v of kept) {
+    if (size <= HISTORY_MAX_BYTES) break;
+    for (const it of v.items) if (it.content) { size -= it.content.length; it.content = ''; }
+  }
+  list.splice(0, list.length, ...kept);
+  return list;
+}
+
+function saveHistory(list) {
+  clearTimeout(historySaveTimer);
+  historySaveTimer = setTimeout(() => chrome.storage.local.set({ history: list }).catch(() => {}), 400);
+}
+
+async function recordHistory(tabId, entry) {
+  const hours = await historyHours();
+  if (!hours) return;
+  let tab;
+  try { tab = await chrome.tabs.get(tabId); } catch { return; }
+  if (tab.incognito || !/^https?:/i.test(tab.url || '')) return;
+  const page = pageKey(tab.url);
+  const list = await getHistory();
+  const now = Date.now();
+  let visit = list.findLast(v => v.tabId === tabId && v.page === page && now - v.last <= HISTORY_GAP);
+  if (!visit) {
+    visit = { id: crypto.randomUUID(), tabId, page, title: '', first: now, last: now, items: [] };
+    list.push(visit);
+  }
+  visit.last = now;
+  if (tab.title) visit.title = tab.title;
+  const copy = {
+    url: entry.url, kind: entry.kind, referer: entry.referer || '', frameId: entry.frameId ?? 0,
+    how: entry.how || '', note: entry.note || '', lang: entry.lang || '', label: entry.label || '',
+    content: entry.content || '', t: entry.t || now
+  };
+  const item = visit.items.find(i => i.url === entry.url);
+  if (item) {
+    if (copy.content && !item.content) Object.assign(item, copy);
+  } else {
+    visit.items.push(copy);
+    if (visit.items.length > MAX_PER_TAB) visit.items.shift();
+  }
+  pruneHistory(list, hours);
+  saveHistory(list);
+}
+
 function headerValue(headers, name) {
   return headers?.find(h => h.name.toLowerCase() === name)?.value || '';
 }
@@ -116,7 +205,7 @@ const HTTP_URLS = { urls: ['http://*/*', 'https://*/*'] };
 // Requests whose URL looks like media: we also get the exact Referer the browser sent.
 chrome.webRequest.onSendHeaders.addListener(d => {
   if (d.tabId < 0) return;
-  if (d.type === 'main_frame') { clearTab(d.tabId); return; }
+  if (d.type === 'main_frame') { tabPage[d.tabId] = pageKey(d.url); clearTab(d.tabId); return; }
   if (d.type === 'sub_frame') { clearFrame(d.tabId, d.frameId); return; }
   if (SUB_RE.test(d.url)) {
     addSubtitle(d.tabId, {
@@ -152,7 +241,7 @@ chrome.webRequest.onHeadersReceived.addListener(d => {
   });
 }, HTTP_URLS, ['responseHeaders']);
 
-chrome.tabs.onRemoved.addListener(tabId => clearTab(tabId));
+chrome.tabs.onRemoved.addListener(tabId => { delete tabPage[tabId]; clearTab(tabId); });
 
 // ---------- choosing what to send ----------
 
@@ -365,7 +454,7 @@ async function openVideo(file) {
 }
 
 async function playViaHelper(tg) {
-  const media = tg.tabId != null ? (await getMedia())[tg.tabId] || [] : [];
+  const media = tg.subtitles || (tg.tabId != null ? (await getMedia())[tg.tabId] || [] : []);
   const allSubs = media.filter(m => m.kind === SUBTITLE);
   const frameSubs = allSubs.filter(m => m.frameId === tg.frameId);
   // The same subtitle is often caught twice (its address and the player's copy in memory): one each.
@@ -678,6 +767,29 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       case 'send': {
         const entry = ((await getMedia())[msg.tabId] || []).find(m => m.url === msg.url) || null;
         return playOnKodi(target(msg.url, entry?.referer ?? msg.referer, entry, msg.tabId ?? null));
+      }
+      case 'history': {
+        const hours = await historyHours();
+        const visits = pruneHistory(await getHistory(), hours);
+        // the popup needs no playlist or subtitle texts, only whether there is one
+        return {
+          hours,
+          visits: visits.map(v => ({ ...v, items: v.items.map(({ content, ...i }) => ({ ...i, hasContent: !!content })) })).reverse()
+        };
+      }
+      case 'historySend': {
+        const visit = (await getHistory()).find(v => v.id === msg.visitId);
+        const entry = visit?.items.find(i => i.url === msg.url);
+        if (!entry) throw new Error(t('err_history_gone'));
+        const tg = target(entry.url, entry.referer, entry, null);
+        tg.subtitles = visit.items.filter(i => i.kind === SUBTITLE);
+        return playOnKodi(tg);
+      }
+      case 'historyClear': {
+        clearTimeout(historySaveTimer);
+        (await getHistory()).length = 0;
+        await chrome.storage.local.set({ history: [] });
+        return true;
       }
       case 'helper': return helperStatus();
       case 'ping': return kodiRpc('JSONRPC.Ping');

@@ -5,3 +5,8 @@ __pycache__/
 
 # local tool state
 .omc/
+
+# Remotion promo video
+store/promo/node_modules/
+store/promo/out/
+store/promo/build/

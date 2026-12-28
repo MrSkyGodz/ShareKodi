@@ -133,6 +133,15 @@ button:disabled { opacity: .45; cursor: default; }
 .group { margin: 16px 0 2px; font-size: 13px; font-weight: 600; }
 .subs-note { margin: 0; color: var(--muted); font-size: 12px; }
 
+.visit { margin-top: 14px; }
+.visit:first-child { margin-top: 4px; }
+.visit-head { display: flex; align-items: baseline; gap: 8px; padding-bottom: 2px; border-bottom: 1px solid var(--line); }
+.visit-time { flex: none; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.visit-title { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; font-weight: 600; }
+.visit-day { margin: 16px 0 0; color: var(--muted); font-size: 12px; font-weight: 600; }
+.visit-day:first-child { margin-top: 4px; }
+.history .media li:first-child { border-top: 0; }
+
 .empty { padding: 32px 8px 20px; color: var(--muted); text-align: center; }
 .empty p { margin: 0 auto; max-width: 34ch; }
 .empty .empty-title { color: var(--ink); font-size: 15px; font-weight: 600; margin-bottom: 6px; }

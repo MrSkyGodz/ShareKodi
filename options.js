@@ -3,7 +3,7 @@
 const $ = id => document.getElementById(id);
 const DEFAULTS = {
   host: '', port: 8080, user: 'kodi', pass: '', sendCookies: false,
-  audioLang: '', subLang: '', subOnlyIfForeign: true, uiLang: '', https: false
+  audioLang: '', subLang: '', subOnlyIfForeign: true, uiLang: '', https: false, historyHours: 24
 };
 // Same codes as LANGS in background.js.
 const LANG_CODES = ['tr', 'en', 'de', 'fr', 'es', 'it', 'ru', 'ar', 'ja', 'ko', 'pt', 'nl'];
@@ -82,8 +82,16 @@ async function save() {
     audioLang: $('audioLang').value,
     subLang: $('subLang').value,
     subOnlyIfForeign: $('subOnlyIfForeign').checked,
-    uiLang: $('uiLang').value
+    uiLang: $('uiLang').value,
+    historyHours: Number($('historyHours').value)
   });
+}
+
+async function showHistoryCount() {
+  const res = await chrome.runtime.sendMessage({ type: 'history' }).catch(() => null);
+  const n = res?.ok ? res.result.visits.length : 0;
+  $('historyInfo').textContent = n ? t('opt_history_count', { n }) : '';
+  $('historyClear').disabled = !n;
 }
 
 // ---------- connection test and helper status ----------
@@ -368,6 +376,19 @@ async function init() {
       testConnection({ quiet: true });
     });
   }
+  $('historyHours').value = String(s.historyHours);
+  showHistoryCount();
+  $('historyHours').addEventListener('change', async () => {
+    await save();
+    if ($('historyHours').value === '0') await chrome.runtime.sendMessage({ type: 'historyClear' });
+    showHistoryCount();
+    toast(t('opt_saved'));
+  });
+  $('historyClear').addEventListener('click', async () => {
+    await chrome.runtime.sendMessage({ type: 'historyClear' });
+    showHistoryCount();
+    toast(t('opt_history_cleared'));
+  });
   for (const id of ['audioLang', 'subLang', 'subOnlyIfForeign', 'sendCookies']) {
     $(id).addEventListener('change', async () => { await save(); toast(t('opt_saved')); });
   }
@@ -379,6 +400,7 @@ async function init() {
     fillSelects(await chrome.storage.sync.get(DEFAULTS));
     $('connPill').textContent = '';
     wizNote(''); // notes from the old language
+    showHistoryCount();
     setResult('');
     testConnection({ quiet: true });
     toast(t('opt_saved'));
