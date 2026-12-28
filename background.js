@@ -346,6 +346,19 @@ function sameHostOnly(text, url) {
   return true;
 }
 
+// Open through Kodi's video playlist. With a bare Player.Open of a plugin address
+// Kodi may keep the music playlist current; it then reports the video player as
+// player 0, and subtitle and audio commands fail ("Failed to execute method").
+async function openVideo(file) {
+  try {
+    await kodiRpc('Playlist.Clear', { playlistid: 1 });
+    await kodiRpc('Playlist.Add', { playlistid: 1, item: { file } });
+    return await kodiRpc('Player.Open', { item: { playlistid: 1, position: 0 } });
+  } catch {
+    return kodiRpc('Player.Open', { item: { file } });
+  }
+}
+
 async function playViaHelper(tg) {
   const media = tg.tabId != null ? (await getMedia())[tg.tabId] || [] : [];
   const allSubs = media.filter(m => m.kind === SUBTITLE);
@@ -383,7 +396,7 @@ async function playViaHelper(tg) {
       const parts = splitForRpc(JSON.stringify(data));
       await sendParts(id, parts);
       await kodiRpc('JSONRPC.NotifyAll', { sender: 'sharekodi', message: 'stage', data: { id, parts: parts.length, packed: true } });
-      return kodiRpc('Player.Open', { item: { file: `plugin://${HELPER_ID}/?id=${id}` } });
+      return openVideo(`plugin://${HELPER_ID}/?id=${id}`);
     }
     // older helpers: subtitles only by address
     data.subtitles = data.subtitles.filter(x => x.url).map(x => ({ ...x, content: '' }));
@@ -400,18 +413,18 @@ async function playViaHelper(tg) {
     }
   }
   await kodiRpc('JSONRPC.NotifyAll', { sender: 'sharekodi', message: 'stage', data });
-  return kodiRpc('Player.Open', { item: { file: `plugin://${HELPER_ID}/?id=${id}` } });
+  return openVideo(`plugin://${HELPER_ID}/?id=${id}`);
 }
 
 async function playOnKodi(tg, helper) {
   let result;
   if (tg.file.startsWith('plugin://')) {
-    result = await kodiRpc('Player.Open', { item: { file: tg.file } });
+    result = await openVideo(tg.file);
   } else if (helper ?? await helperReady()) {
     result = await playViaHelper(tg);
   } else {
     if (!/^https?:/i.test(tg.file)) throw new Error(t('need_helper'));
-    result = await kodiRpc('Player.Open', { item: { file: await kodiFile(tg) } });
+    result = await openVideo(await kodiFile(tg));
   }
   applyLanguagePrefs().catch(() => { /* best effort */ });
   return result;
