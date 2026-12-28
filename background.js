@@ -350,6 +350,11 @@ function sameHostOnly(text, url) {
 // Kodi may keep the music playlist current; it then reports the video player as
 // player 0, and subtitle and audio commands fail ("Failed to execute method").
 async function openVideo(file) {
+  // Other add-ons' links (YouTube) are opened directly: adding them to a playlist makes
+  // Kodi run the add-on just to list the item, which can hang it. Our helper is fine there.
+  if (/^plugin:/i.test(file) && !/^plugin:\/\/plugin\.video\.sharekodi\//i.test(file)) {
+    return kodiRpc('Player.Open', { item: { file } });
+  }
   try {
     await kodiRpc('Playlist.Clear', { playlistid: 1 });
     await kodiRpc('Playlist.Add', { playlistid: 1, item: { file } });
