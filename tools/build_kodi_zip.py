@@ -9,6 +9,7 @@ Plus:
   docs/addons.xml, docs/addons.xml.md5       the repository index Kodi reads
   docs/repository.sharekodi-<version>.zip    the one zip a user installs to add the repository
   docs/index.html                            plain link list: Kodi's file browser reads
+  docs/privacy.html                          copied from site/: the store's privacy policy
                                              the links, people get a short guide
 
 Kodi needs the add-on folder at the top of each zip and forward slashes in the entry
@@ -46,6 +47,11 @@ def write_zip(src, addon_id, out):
 def main():
     shutil.rmtree(DOCS, ignore_errors=True)
     os.makedirs(DOCS)
+    # static pages (privacy policy) are kept in site/ and copied in
+    site = os.path.join(ROOT, 'site')
+    if os.path.isdir(site):
+        for name in os.listdir(site):
+            shutil.copy2(os.path.join(site, name), os.path.join(DOCS, name))
     entries = []
     versions = {}
     for addon_id in sorted(os.listdir(KODI)):

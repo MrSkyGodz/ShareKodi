@@ -102,3 +102,7 @@ Kodi videoyu kendisi indirir ve tarayıcıdaki oturumunu bilmez.
 - **Süreli adresler** birkaç dakika veya saat sonra geçersiz olur. Gönderim anında taze olduğu için oynatma genelde başlar, ama sonradan tekrar açılamayabilir.
 - **YouTube** için Kodi'de *YouTube* eklentisi kurulu olmalı. YouTube oynatıcısında ilk sağ tık YouTube'un kendi menüsünü açar; ikinci sağ tık tarayıcının menüsünü getirir.
 - Yalnızca `blob:` adresi görünen videolarda (MSE kullanan oynatıcılar) eklenti, aynı iframe'de yakalanan `.m3u8` / `.mpd` adresini gönderir. Hiçbiri yakalanmadıysa videoyu oynatıp tekrar dene.
+
+## Lisans
+
+Tüm hakları saklıdır. ShareKodi kişisel kullanım için ücretsizdir; kodu kopyalamak, dağıtmak, değiştirip yayınlamak ya da ticari amaçla kullanmak yazılı izin gerektirir. Ayrıntılar [LICENSE](LICENSE) dosyasında.

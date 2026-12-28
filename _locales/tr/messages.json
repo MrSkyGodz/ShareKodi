@@ -1,5 +1,32 @@
 {
   "ext_description": {
     "message": "Sayfadaki videoları (iframe içindekiler dahil) Kodi'ye gönderir; Kodi'yi tarayıcıdan kumanda gibi yönetir."
+  },
+  "cmd_open": {
+    "message": "ShareKodi penceresini aç"
+  },
+  "cmd_playpause": {
+    "message": "Kodi: oynat / duraklat"
+  },
+  "cmd_back": {
+    "message": "Kodi: 30 saniye geri"
+  },
+  "cmd_fwd": {
+    "message": "Kodi: 30 saniye ileri"
+  },
+  "cmd_send": {
+    "message": "Bu sayfanın videosunu Kodi'ye gönder"
+  },
+  "cmd_stop": {
+    "message": "Kodi: durdur"
+  },
+  "cmd_volup": {
+    "message": "Kodi: sesi aç"
+  },
+  "cmd_voldown": {
+    "message": "Kodi: sesi kıs"
+  },
+  "cmd_mute": {
+    "message": "Kodi: sesi kapat / aç"
   }
 }

@@ -573,6 +573,44 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   }
 });
 
+// ---------- keyboard shortcuts (chrome://extensions/shortcuts) ----------
+// They work on any page; set to "Global" there, also outside Chrome.
+
+async function videoPlayer() {
+  const players = await kodiRpc('Player.GetActivePlayers');
+  const p = (players || []).find(x => x.type === 'video') || (players || [])[0];
+  return p ? p.playerid : null;
+}
+
+const SHORTCUTS = {
+  'play-pause': async () => { const id = await videoPlayer(); if (id != null) await kodiRpc('Player.PlayPause', { playerid: id }); },
+  'stop': async () => { const id = await videoPlayer(); if (id != null) await kodiRpc('Player.Stop', { playerid: id }); },
+  'seek-back': async () => { const id = await videoPlayer(); if (id != null) await kodiRpc('Player.Seek', { playerid: id, value: { seconds: -30 } }); },
+  'seek-forward': async () => { const id = await videoPlayer(); if (id != null) await kodiRpc('Player.Seek', { playerid: id, value: { seconds: 30 } }); },
+  'volume-up': () => kodiRpc('Application.SetVolume', { volume: 'increment' }),
+  'volume-down': () => kodiRpc('Application.SetVolume', { volume: 'decrement' }),
+  'mute': () => kodiRpc('Application.SetMute', { mute: 'toggle' }),
+  'send-page': async (tab) => {
+    const helper = await helperReady();
+    const tg = tab && await resolve({ pageUrl: tab.url }, tab, helper);
+    if (!tg) { notify(t('notif_not_found'), t('notif_not_found_body')); return; }
+    await playOnKodi(tg, helper);
+    notify(t('notif_playing'), tg.label);
+  }
+};
+
+chrome.commands?.onCommand.addListener(async (command, tab) => {
+  await i18nReady;
+  const fn = SHORTCUTS[command];
+  if (!fn) return;
+  try {
+    if (!tab) [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    await fn(tab);
+  } catch (e) {
+    notify(t('notif_failed'), e.message);
+  }
+});
+
 // ---------- messages from popup / options ----------
 
 // The remote in the popup may only use these Kodi commands.

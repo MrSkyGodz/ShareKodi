@@ -14,7 +14,7 @@
     <description lang="en_GB">Installs and updates the ShareKodi Helper, the Kodi side of the ShareKodi browser extension.</description>
     <description lang="tr_TR">ShareKodi tarayıcı eklentisinin Kodi tarafı olan ShareKodi Helper'ı kurar ve günceller.</description>
     <platform>all</platform>
-    <license>MIT</license>
+    <license>Proprietary (free for personal use, see LICENSE)</license>
     <source>https://github.com/MrSkyGodz/ShareKodi</source>
     <assets>
       <icon>icon.png</icon>

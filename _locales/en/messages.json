@@ -1,5 +1,32 @@
 {
   "ext_description": {
     "message": "Sends videos from any page (including ones inside iframes) to Kodi, and works as a Kodi remote in your browser."
+  },
+  "cmd_open": {
+    "message": "Open the ShareKodi window"
+  },
+  "cmd_playpause": {
+    "message": "Kodi: play / pause"
+  },
+  "cmd_back": {
+    "message": "Kodi: back 30 seconds"
+  },
+  "cmd_fwd": {
+    "message": "Kodi: forward 30 seconds"
+  },
+  "cmd_send": {
+    "message": "Send this page's video to Kodi"
+  },
+  "cmd_stop": {
+    "message": "Kodi: stop"
+  },
+  "cmd_volup": {
+    "message": "Kodi: volume up"
+  },
+  "cmd_voldown": {
+    "message": "Kodi: volume down"
+  },
+  "cmd_mute": {
+    "message": "Kodi: mute / unmute"
   }
 }

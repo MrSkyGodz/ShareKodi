@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ShareKodi – Privacy policy</title>
+<style>
+  body { max-width: 42rem; margin: 2.5rem auto; padding: 0 1.25rem; font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1e2533; }
+  h1 { font-size: 1.6rem; margin-bottom: .25rem; }
+  h2 { font-size: 1.15rem; margin-top: 2rem; }
+  p.updated { color: #5b6678; margin-top: 0; }
+  hr { margin: 3rem 0; border: 0; border-top: 1px solid #d7dce4; }
+  a { color: #1a56c4; }
+</style>
+</head>
+<body>
+
+<h1>ShareKodi privacy policy</h1>
+<p class="updated">Last updated: 28 December 2026</p>
+
+<p>ShareKodi is a browser extension that finds the videos a web page plays and sends them to a Kodi media center on your own network, and works as a remote control for that Kodi. This page explains what data it handles.</p>
+
+<h2>Summary</h2>
+<p>ShareKodi has no servers of its own. It does not collect, sell or share personal data, does not use analytics or advertising, and sends nothing to the developer. Data only travels between your browser and the Kodi device whose address you enter.</p>
+
+<h2>What is stored, and where</h2>
+<ul>
+  <li><strong>Settings</strong> – your Kodi's address and port, its user name and password, and your language and subtitle preferences. They are kept in the browser's extension storage (chrome.storage.sync), so the browser may sync them to your other browsers signed in to the same account. They are used only to connect to your Kodi.</li>
+  <li><strong>Videos found on a page</strong> – addresses of video and subtitle files, and, for some sites, the playlist or subtitle text the page already loaded. They are kept in temporary session storage for the open tab, shown in the extension's window, and deleted when the tab is closed or navigates to another page.</li>
+</ul>
+
+<h2>What is sent, and to whom</h2>
+<ul>
+  <li>When you choose <em>Send to Kodi</em>, the video address and the details needed to play it (the page address as Referer, the browser's User-Agent, subtitle text and, only if you turn on the "send session cookies" option, the cookies of that site) are sent to <strong>your Kodi device</strong> at the address you entered. Nothing is sent to anyone else.</li>
+  <li>Remote control commands (play, pause, volume, arrow keys, text you type in the remote) are sent to your Kodi device.</li>
+  <li>When you search your network for Kodi, the extension contacts addresses on your local network to find a Kodi device. These requests carry no user name, password or other data.</li>
+</ul>
+
+<h2>Why the extension can see web pages</h2>
+<p>To find videos, including ones inside embedded players, ShareKodi watches which media files a page loads and reads the parts of the page that point to video and subtitle files. It does this only to list those files for you. It does not record browsing history, page content or form input, and it does not send any of it anywhere except to your Kodi when you ask it to send a video.</p>
+
+<h2>Clipboard</h2>
+<p>The remote's paste button reads your clipboard only when you press it, to put a link or text into the box.</p>
+
+<h2>Removing your data</h2>
+<p>Uninstalling the extension removes everything it stored. You can also clear the settings on the extension's settings page.</p>
+
+<h2>Contact</h2>
+<p>Questions: <a href="https://github.com/MrSkyGodz/ShareKodi/issues">github.com/MrSkyGodz/ShareKodi/issues</a></p>
+
+<hr>
+
+<h1 lang="tr">ShareKodi gizlilik politikası</h1>
+<div lang="tr">
+<p class="updated">Son güncelleme: 28 Aralık 2026</p>
+
+<p>ShareKodi, web sayfalarının oynattığı videoları bulup kendi ağındaki Kodi'ye gönderen ve Kodi'yi tarayıcıdan kumanda gibi yöneten bir tarayıcı eklentisidir.</p>
+
+<h2>Kısaca</h2>
+<p>ShareKodi'nin kendi sunucusu yoktur. Kişisel veri toplamaz, satmaz, paylaşmaz; analiz ya da reklam aracı kullanmaz; geliştiriciye hiçbir şey göndermez. Veriler yalnızca tarayıcın ile adresini girdiğin Kodi cihazı arasında gider gelir.</p>
+
+<h2>Neler, nerede saklanır</h2>
+<ul>
+  <li><strong>Ayarlar</strong>: Kodi'nin adresi ve portu, kullanıcı adı ve şifresi, dil ve altyazı tercihlerin. Tarayıcının eklenti deposunda (chrome.storage.sync) tutulur; tarayıcı bunları aynı hesapla açtığın diğer tarayıcılarına eşitleyebilir. Yalnızca Kodi'ye bağlanmak için kullanılır.</li>
+  <li><strong>Sayfada bulunan videolar</strong>: video ve altyazı dosyalarının adresleri, bazı sitelerde de sayfanın zaten yüklediği oynatma listesi ya da altyazı metni. Açık sekme için geçici oturum deposunda tutulur, eklentinin penceresinde gösterilir; sekme kapanınca ya da başka sayfaya geçince silinir.</li>
+</ul>
+
+<h2>Neler, kime gönderilir</h2>
+<ul>
+  <li><em>Kodi'ye gönder</em> dediğinde video adresi ve oynatmak için gerekenler (Referer olarak sayfa adresi, tarayıcının User-Agent bilgisi, altyazı metni ve yalnızca "oturum çerezlerini gönder" seçeneğini açtıysan o sitenin çerezleri) girdiğin adresteki <strong>Kodi cihazına</strong> gönderilir. Başka hiç kimseye gönderilmez.</li>
+  <li>Kumanda komutları (oynat, duraklat, ses, yön tuşları, kumandaya yazdığın metin) Kodi cihazına gönderilir.</li>
+  <li>Ağda Kodi aradığında eklenti, Kodi'yi bulmak için yerel ağındaki adreslere bağlanır. Bu isteklerde kullanıcı adı, şifre ya da başka bir veri yoktur.</li>
+</ul>
+
+<h2>Eklenti neden web sayfalarını görebiliyor</h2>
+<p>ShareKodi, gömülü oynatıcılardakiler dahil videoları bulmak için sayfanın hangi medya dosyalarını yüklediğine ve sayfanın video ile altyazı dosyalarına işaret eden kısımlarına bakar. Bunu yalnızca bu dosyaları sana listelemek için yapar. Tarama geçmişini, sayfa içeriğini ya da form girişlerini kaydetmez; video göndermeni istediğin durumda Kodi'ye gönderilenler dışında hiçbir yere bir şey göndermez.</p>
+
+<h2>Pano</h2>
+<p>Kumandadaki yapıştır düğmesi panoyu yalnızca ona bastığında, bağlantıyı ya da metni kutuya koymak için okur.</p>
+
+<h2>Verilerin silinmesi</h2>
+<p>Eklentiyi kaldırmak sakladığı her şeyi siler. Ayarları eklentinin ayarlar sayfasından da temizleyebilirsin.</p>
+
+<h2>İletişim</h2>
+<p>Sorular için: <a href="https://github.com/MrSkyGodz/ShareKodi/issues">github.com/MrSkyGodz/ShareKodi/issues</a></p>
+</div>
+
+</body>
+</html>

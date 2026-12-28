@@ -14,7 +14,7 @@
     <description lang="tr_TR">Tarayıcıdan gönderilen videolara altyazıları ekler, yalnızca tarayıcının belleğinde duran oynatma listelerini oynatır ve ayrı ses kanallı akışları InputStream Adaptive ile açar.</description>
     <description lang="en_GB">Attaches subtitles to videos sent from the browser, plays playlists that only exist in the browser's memory and opens streams with separate audio through InputStream Adaptive.</description>
     <platform>all</platform>
-    <license>MIT</license>
+    <license>Proprietary (free for personal use, see LICENSE)</license>
     <assets>
       <icon>icon.png</icon>
     </assets>
