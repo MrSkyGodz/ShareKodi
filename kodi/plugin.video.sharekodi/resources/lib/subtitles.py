@@ -105,6 +105,22 @@ def playlist_subtitle_urls(text, base):
     return urls
 
 
+# Kodi splits a subtitle file name at spaces, dots and dashes and reads tokens such
+# as "forced" or a language code as flags; the rest becomes the shown name.
+LABEL_DROP_RE = re.compile(r'[\\/:*?"<>|.\-\x00-\x1f]+')
+
+
+def file_label(label):
+    words = LABEL_DROP_RE.sub(' ', label).split()
+    words = [w for w in words if w.lower() not in ('forced', 'default', 'none')]
+    name = ' '.join(words)[:60].strip()
+    # Kodi skips leading characters that aren't ASCII letters or digits ("İngilizce" would
+    # lose its "İ"): a leading number keeps the name whole.
+    if name and not (name[0].isascii() and name[0].isalnum()):
+        name = '1 ' + name
+    return name
+
+
 def prepare(item, skip_urls=()):
     """Download every subtitle of the item; returns local file paths for ListItem.setSubtitles.
     skip_urls: tracks the player already gets from the stream itself."""
@@ -121,9 +137,13 @@ def prepare(item, skip_urls=()):
             continue
         if not text or '-->' not in text and ext == 'srt':
             continue
-        # Kodi takes the language from the last name part: "sub1.tr.srt" -> Turkish.
+        # Kodi names an external subtitle from its file name: "Türkçe.tr.srt" shows as
+        # "Turkish - Türkçe". One folder each, so equal names don't clash.
         lang = SAFE_RE.sub('', (sub.get('lang') or '').split('-')[0].lower()) or 'und'
-        path = os.path.join(folder, 'sub%d.%s.%s' % (n + 1, lang, ext))
+        name = file_label(sub.get('label') or '')
+        sub_dir = os.path.join(folder, 's%d' % (n + 1))
+        os.makedirs(sub_dir, exist_ok=True)
+        path = os.path.join(sub_dir, '%s%s.%s' % (name + '.' if name else '', lang, ext))
         with open(path, 'w', encoding='utf-8') as f:
             f.write(text)
         paths.append(path)

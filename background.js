@@ -86,6 +86,17 @@ async function clearTab(tabId) {
   setBadge(tabId, 0);
 }
 
+// A frame that loads a new page (the next episode in the player frame) drops
+// what was found in it before, so old subtitles don't ride along.
+async function clearFrame(tabId, frameId) {
+  const media = await getMedia();
+  const list = media[tabId];
+  if (!list || !list.some(m => m.frameId === frameId)) return;
+  media[tabId] = list.filter(m => m.frameId !== frameId);
+  scheduleSave(media);
+  setBadge(tabId, media[tabId].length);
+}
+
 function headerValue(headers, name) {
   return headers?.find(h => h.name.toLowerCase() === name)?.value || '';
 }
@@ -106,6 +117,7 @@ const HTTP_URLS = { urls: ['http://*/*', 'https://*/*'] };
 chrome.webRequest.onSendHeaders.addListener(d => {
   if (d.tabId < 0) return;
   if (d.type === 'main_frame') { clearTab(d.tabId); return; }
+  if (d.type === 'sub_frame') { clearFrame(d.tabId, d.frameId); return; }
   if (SUB_RE.test(d.url)) {
     addSubtitle(d.tabId, {
       url: d.url, kind: SUBTITLE, frameId: d.frameId, how: 'ağ', t: Date.now(),
@@ -338,7 +350,14 @@ async function playViaHelper(tg) {
   const media = tg.tabId != null ? (await getMedia())[tg.tabId] || [] : [];
   const allSubs = media.filter(m => m.kind === SUBTITLE);
   const frameSubs = allSubs.filter(m => m.frameId === tg.frameId);
-  const subtitles = (frameSubs.length ? frameSubs : allSubs).slice(-MAX_SUBS_SENT)
+  // The same subtitle is often caught twice (its address and the player's copy in memory): one each.
+  const seen = new Set();
+  const subtitles = (frameSubs.length ? frameSubs : allSubs).filter(s => {
+    const key = s.content ? 'c:' + s.content.replace(/\r/g, '').replace(/^\uFEFF/, '').trim() : 'u:' + s.url;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).slice(-MAX_SUBS_SENT)
     .map(s => ({ url: /^https?:/i.test(s.url) ? s.url : '', lang: s.lang || '', label: s.label || '', content: s.content || '' }));
 
   const headers = await buildHeaders(tg.file, tg.referer);
