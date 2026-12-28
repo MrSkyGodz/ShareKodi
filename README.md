@@ -34,9 +34,9 @@ Eklenti simgesine tıklayınca açılan pencerede iki sekme var: **Videolar** ve
 - **Şu an oynayan:** Videonun adı, süre çubuğu (tıklayınca o noktaya atlar) ve oynayan adresi kopyalama düğmesi.
 - **Yön tuşları ve OK**, köşelerde **Geri**, **Ana menü**, **Menü**, **Bilgi**.
 - **30 sn geri / Oynat-Duraklat / Durdur / 30 sn ileri**, ses kısma-açma ve sessiz.
-- **Altyazı** düğmesi Kodi'deki altyazılar arasında sırayla geçer, en sonda kapatır. **Ses dili** düğmesi bir sonraki ses kanalına geçer.
+- **Altyazı** ve **Ses dili** düğmeleri Kodi'deki kanalların listesini açar; seçili olan işaretlidir. Listede oklarla gezilir, Enter seçer, Esc kapatır.
 - **Yazı kutusu:** Kodi'de bir arama ya da metin kutusu açıkken yazdığın metin oraya gider. Kutuya bir video bağlantısı yapıştırırsan düğme **Oynat**'a döner ve video Kodi'de açılır. Pano düğmesi panodaki metni kutuya yapıştırır.
-- **Klavye:** Kumanda sekmesi açıkken oklar, Enter (OK), Backspace (geri), boşluk (oynat/duraklat), + ve − (ses), `[` `]` (30 sn), M (sessiz), S (altyazı), A (ses dili), X (durdur), H (ana menü), C (menü), I (bilgi).
+- **Klavye:** Kumanda sekmesi açıkken oklar, Enter (OK), Backspace (geri), boşluk (oynat/duraklat), + ve − (ses), `[` `]` (30 sn), M (sessiz), S (sonraki altyazı), A (sonraki ses dili), X (durdur), H (ana menü), C (menü), I (bilgi).
 
 Kumanda yalnızca bu işler için gereken Kodi komutlarını gönderebilir; başka bir komut eklentinin arka planında reddedilir.
 
@@ -51,23 +51,24 @@ Eklenti iki yoldan arar ve bulduklarını açılır pencerede kaynağıyla birli
   - **oynatıcı**: `<video>` / `<source>` adresleri ve `data-...` öznitelikleri, henüz oynatılmamış olsalar da
   - **sayfa kodu**: `og:video` etiketleri, oynatıcı ayarları ve JSON-LD içindeki adresler
   - **bellek listesi**: sayfanın yalnızca bellekte (`blob:`) oluşturduğu HLS ana listesi. İçindeki en yüksek kalitenin gerçek adresi gönderilir. Ses ayrı bir parçadaysa listede uyarı çıkar: bu durumda Kodi'de ses olmayabilir. Parça listesinin kendisi de yalnızca bellekteyse Kodi'nin açabileceği bir adres yoktur; bu durum desteklenmez.
-  - **Altyazı**: `<track>` altyazıları, HLS listesinde tanımlı altyazı kanalları ve indirilen `.vtt`/`.srt` dosyaları. Listede dilleriyle görünür ve kopyalanabilir. Kodi'nin uzaktan kontrol arayüzü internetteki bir altyazı dosyasını yükletmediği için bunlar Kodi'ye gönderilemez.
+  - **Altyazı**: `<track>` altyazıları, HLS listesinde tanımlı altyazı kanalları, API yanıtlarında geçen altyazı adresleri ve sayfanın indirdiği ya da bellekte oluşturduğu WebVTT, SRT ve ASS dosyaları. Altyazılar adreslerine değil içeriklerine bakılarak tanınır, uzantısız adresler de yakalanır. Dili belirtilmemiş bir altyazı sayfanın dilini alır. Kodi'ye ancak yardımcıyla gönderilir (aşağıya bak); Kodi'nin uzaktan kontrol arayüzü altyazı dosyası yükletmiyor.
 
 ### Ses ve altyazı dili
 
 Ayarlar'da **Ses dili** ve **Altyazı** seçilirse, video Kodi'de açıldıktan sonra eklenti Kodi'nin gördüğü kanallar arasından bu dilleri seçer ve bir bildirim gösterir. "Ses zaten altyazı dilindeyse altyazıyı kapat" seçeneği açıksa, örneğin Türkçe dublajlı bir videoda Türkçe altyazı açılmaz.
 
-Kodi'de altyazı "None" görünüyorsa Kodi o videoda hiç altyazı kanalı görmüyor demektir: altyazı ayrı bir dosyadadır ya da HLS içindeki WebVTT kanalıdır. Kodi'nin standart oynatıcısı bu tür kanalları çoğu zaman okumaz. Bu durumda dil seçimi de bir şey değiştiremez.
+Kodi'de altyazı "None" görünüyorsa Kodi o videoda hiç altyazı kanalı görmüyor demektir. Yardımcı kuruluysa videoyu sitede oynatırken altyazıyı açıp sonra gönder: çoğu site altyazıyı ancak açılınca indirir.
 
 Gönderirken eklenti, Kodi'nin `adres|Referer=...&User-Agent=...` biçimini kullanarak tarayıcının gönderdiği Referer ve User-Agent bilgilerini de ekler.
 
 ## Kodi yardımcısı (isteğe bağlı)
 
-Kodi'ye bir kereliğine kurulan küçük bir eklenti: `dist/plugin.video.sharekodi-1.0.0.zip`. Kurulmazsa her şey yine çalışır; kurulursa şunlar da olur:
+Kodi'ye bir kereliğine kurulan küçük bir eklenti (ShareKodi Helper). Ayarlar'daki sihirbazla ShareKodi reposundan kurulur ve oradan kendini günceller. Kurulmazsa her şey yine çalışır; kurulursa şunlar da olur:
 
-- Sayfada bulunan altyazılar (`.vtt`, `.srt`, HLS altyazı listeleri) videoyla birlikte Kodi'ye gider ve Kodi'nin altyazı menüsünde görünür.
+- Sayfada bulunan altyazılar videoyla birlikte Kodi'ye gider ve Kodi'nin altyazı menüsünde adı ve diliyle görünür (ör. "Turkish - Türkçe"). Sayfanın indirdiği altyazının metni de gönderilir; yardımcının siteye giriş yapması gerekmez. Aynı altyazı iki kez bulunsa da bir kez gider; oynatıcı çerçevesi yeni bölüme geçince eski bölümün altyazıları bırakılır.
 - Yalnızca tarayıcının belleğinde duran oynatma listeleri ve sesi ayrı parçada gelen akışlar oynatılır.
 - Referer ve çerez gibi başlıklar videonun tüm parçalarına eklenir.
+- Kodi tek istekte en fazla 64 KB kabul ettiği için büyük listeler ve altyazılar parça parça gönderilir.
 
 ### Kurulum
 
