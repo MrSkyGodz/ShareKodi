@@ -55,7 +55,7 @@ async function addMedia(tabId, entry) {
   if (existing) {
     // Same address seen again, now with the playlist text from memory: keep that.
     if (entry.content && !existing.content) {
-      Object.assign(existing, { content: entry.content, how: entry.how, note: entry.note || existing.note });
+      Object.assign(existing, { content: entry.content, how: entry.how, note: entry.note || existing.note, lang: existing.lang || entry.lang || '' });
       scheduleSave(media);
     }
     return;

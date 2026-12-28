@@ -270,8 +270,9 @@ async function refreshNow() {
       ? '<path d="M7 5v14l11-7z"/>'
       : '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>';
     const sub = pr.currentsubtitle;
-    $('subName').textContent = !pr.subtitleenabled || !sub || !(sub.name || sub.language)
-      ? t('off') : (langName(sub.language) || sub.name);
+    // An external subtitle file may come with an empty name and language: still on.
+    $('subName').textContent = !pr.subtitleenabled || !sub ? t('off')
+      : (langName(sub.language) || sub.name || t('on'));
     const au = pr.currentaudiostream;
     $('audioName').textContent = au ? (langName(au.language) || au.name || '–') : '–';
   } catch (e) {
@@ -286,7 +287,11 @@ async function refreshNow() {
 async function cycleSubtitle() {
   const subs = props?.subtitles || [];
   if (player == null) return;
-  if (!subs.length) { setStatus(t('no_subs_kodi')); return; }
+  if (!subs.length) {
+    // Kodi doesn't always list an external subtitle file: plain on/off still works.
+    await rpc('Player.SetSubtitle', { playerid: player, subtitle: props.subtitleenabled ? 'off' : 'on' });
+    return;
+  }
   const cur = subs.findIndex(s => s.index === props.currentsubtitle?.index);
   if (!props.subtitleenabled) {
     await rpc('Player.SetSubtitle', { playerid: player, subtitle: subs[0].index, enable: true });

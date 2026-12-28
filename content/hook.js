@@ -46,9 +46,15 @@
 
   // The page already downloaded the subtitle (with its own login), so its text
   // travels along: the helper then needs no access to the site.
+  // Without a language of its own, a subtitle takes the page's (<html lang="tr">),
+  // so Kodi shows it as Turkish and the language preference can pick it.
+  function pageLang() {
+    return (document.documentElement.lang || '').split(/[-_]/)[0].toLowerCase();
+  }
   function reportSubtitle(url, text, how) {
-    if (!text || text.length > MAX_SUB) { report(url, SUBTITLE, how); return; }
-    report(url, SUBTITLE, how, { content: text });
+    const lang = pageLang();
+    if (!text || text.length > MAX_SUB) { report(url, SUBTITLE, how, { lang }); return; }
+    report(url, SUBTITLE, how, { content: text, lang });
   }
 
   const sent = new Set();
