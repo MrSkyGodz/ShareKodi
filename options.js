@@ -130,8 +130,7 @@ async function showHelper() {
   const h = res.ok ? res.result : {};
   $('helperStatus').textContent = h.enabled ? t('opt_helper_on', { v: h.version })
     : h.installed ? t('opt_helper_disabled') : t('opt_helper_missing');
-  $('helperPill').textContent = h.enabled ? 'v' + h.version : '';
-  $('helperPill').className = h.enabled ? 'pill on' : 'pill';
+  $('helperStatus').className = h.enabled ? 'state on' : 'state';
   $('wizard').hidden = !!h.enabled || !res.ok;
   if (!h.enabled && res.ok) startWizard();
   else stopWizard();
@@ -379,6 +378,8 @@ async function init() {
     applyI18n();
     fillSelects(await chrome.storage.sync.get(DEFAULTS));
     $('connPill').textContent = '';
+    wizNote(''); // notes from the old language
+    setResult('');
     testConnection({ quiet: true });
     toast(t('opt_saved'));
   });
