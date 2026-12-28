@@ -1,0 +1,41 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>ShareKodi screenshot</title>
+<style>
+  html, body { margin: 0; width: 1280px; height: 800px; overflow: hidden; }
+  body { background: linear-gradient(160deg, #2bb6ec 0%, #1279c4 100%); font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; color: #fff; display: flex; align-items: center; }
+  .text { width: 560px; padding-left: 96px; }
+  h1 { font-size: 46px; line-height: 1.12; font-weight: 700; margin: 0 0 20px; letter-spacing: -0.01em; }
+  p { font-size: 21px; line-height: 1.45; margin: 0; color: rgba(255,255,255,.88); max-width: 30ch; }
+  .shot { margin-left: auto; margin-right: 110px; width: 400px; height: var(--h); transform: scale(1.22); transform-origin: center; border-radius: 10px; overflow: hidden; box-shadow: 0 30px 80px rgba(6, 30, 60, .45); background: #161618; }
+  iframe { border: 0; width: 400px; height: var(--h); display: block; }
+  .wide { width: 860px; margin-right: -30px; transform: scale(.8); transform-origin: right center; }
+  .wide iframe { width: 860px; }
+  .text { flex: none; }
+</style></head>
+<body>
+<div class="text"><h1 id="h"></h1><p id="p"></p></div>
+<div class="shot" id="box"><iframe id="f" scrolling="no"></iframe></div>
+<script>
+const q = new URLSearchParams(location.search);
+const T = {
+  remote: { tr: ['Kodi kumandası tarayıcında', 'Oynat, sar, altyazı ve ses dilini seç, Kodi\'ye yazı gönder. Televizyon kumandasına uzanmana gerek yok.'],
+            en: ['A Kodi remote in your browser', 'Play, seek, pick subtitles and audio, type into Kodi. No need to reach for the TV remote.'] },
+  videos: { tr: ['Sayfadaki videoyu Kodi\'de aç', 'Gömülü oynatıcılardaki videoları da bulur. Bir tıkla televizyonda oynar, altyazısıyla birlikte.'],
+            en: ['Play the page\'s video on Kodi', 'Finds videos in embedded players too. One click plays it on your TV, subtitles included.'] },
+  settings: { tr: ['Kodi\'ni ağda bulur', 'Adresi yazmana gerek yok. Kurulum sihirbazı yardımcı eklentiyi adım adım kurdurur.'],
+              en: ['Finds your Kodi on the network', 'No address to type. A setup guide walks you through installing the helper add-on.'] }
+};
+const kind = q.get('kind') || 'remote', lang = q.get('lang') || 'tr';
+document.getElementById('h').textContent = T[kind][lang][0];
+document.getElementById('p').textContent = T[kind][lang][1];
+const box = document.getElementById('box'), f = document.getElementById('f');
+f.onload = () => setTimeout(() => {
+  const d = f.contentDocument;
+  d.body.style.outline = 'none';
+  const h = Math.min(d.body.getBoundingClientRect().height || d.documentElement.scrollHeight, kind === 'settings' ? 860 : 600);
+  box.style.setProperty('--h', h + 'px');
+}, 1500);
+if (kind === 'settings') { box.classList.add('wide'); box.style.setProperty('--h', '860px'); f.src = '/options.html?step=2&lang=' + lang; }
+else { box.style.setProperty('--h', kind === 'remote' ? '573px' : '540px'); f.src = '/popup.html?tab=' + (kind === 'remote' ? 'remote' : 'videos') + '&lang=' + lang; }
+</script>
+</body></html>
