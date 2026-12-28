@@ -6,8 +6,8 @@ Upload: `dist/sharekodi-extension-1.1.0.zip` (build with `python tools/build_ext
 
 - **Category:** Tools (Araçlar)
 - **Language:** English as default; add Turkish as a second language.
-- **Screenshots (1280×800):** `store/shots/en-remote.png`, `store/shots/en-videos.png` for English; `store/shots/tr-*.png` for Turkish.
-- **Small promo tile (440×280):** optional, skip.
+- **Screenshots (1280×800), in this order:** `videos`, `remote`, `plain` (works without installing anything on Kodi), `guide` (three steps), `helper` (subtitle setup guide). Files: `store/shots/en-<name>.png` for English, `store/shots/tr-<name>.png` for Turkish.
+- **Small promo tile (440×280):** `store/shots/en-tile-440x280.png` (Turkish: `tr-tile-440x280.png`). This is the picture shown in store search results.
 - **Homepage URL:** https://github.com/MrSkyGodz/ShareKodi
 - **Support URL:** https://github.com/MrSkyGodz/ShareKodi/issues
 
