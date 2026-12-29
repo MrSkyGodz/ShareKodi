@@ -8,7 +8,7 @@ present the same one-time token. The browser sends an MPEG-TS stream over WebSoc
 it is sent to udp://127.0.0.1:<port+1> on this device, which Kodi plays as a realtime stream.
 
 Text frames go back to the browser: {"kf": true} when playback starts (send a keyframe now),
-{"rx": n} every 100 ms (bytes received) and {"status": {...}} once a second, for the popup.
+{"rx": n} for every frame (bytes received so far) and {"status": {...}} once a second, for the popup.
 """
 import base64
 import hashlib
@@ -226,7 +226,7 @@ class LiveSession(object):
 
     def serve(self, c):
         started = False
-        last_status = last_ack = time.time()
+        last_status = time.time()
         watch = Watchdog()
         while not self.closed:
             b1, b2 = read_exact(c, 2)
@@ -258,10 +258,9 @@ class LiveSession(object):
                 watch.begin(now)
                 if self.play:
                     threading.Thread(target=self.start_player, daemon=True).start()
-            if now - last_ack >= 0.1:
-                # how much has really arrived: the browser measures the queue end to end from this
-                last_ack = now
-                self.send_text({'rx': self.received})
+            # every frame is acknowledged: the browser measures the queue end to end from this, and
+            # waits for it to drain before it sends again, so the last frame must be acknowledged too
+            self.send_text({'rx': self.received})
             if now - last_status >= 1.0:
                 last_status = now
                 state = self.player_state() if self.player_state else {}
