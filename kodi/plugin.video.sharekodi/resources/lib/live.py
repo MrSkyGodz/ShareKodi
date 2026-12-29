@@ -157,7 +157,14 @@ class LiveSession(object):
         try:
             self.lsock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             self.lsock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            self.lsock.bind(('0.0.0.0', self.port))
+            for attempt in range(10):  # an earlier session may still be letting go of the port
+                try:
+                    self.lsock.bind(('0.0.0.0', self.port))
+                    break
+                except OSError:
+                    if attempt == 9:
+                        raise
+                    time.sleep(0.3)
             self.lsock.listen(1)
             self.lsock.settimeout(IDLE_CLOSE)
         except OSError:
@@ -288,9 +295,16 @@ class LiveSession(object):
             return
         self.closed = True
         for s in (self.lsock, self.conn):
+            if not s:
+                continue
             try:
-                if s:
-                    s.close()
+                # on Linux close() alone does not wake a thread blocked in accept()/recv(),
+                # and the port stays taken until that call returns
+                s.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            try:
+                s.close()
             except OSError:
                 pass
         self.out.close()
