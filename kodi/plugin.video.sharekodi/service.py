@@ -15,7 +15,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import xbmc
 import xbmcgui
 
-from resources.lib import common
+from resources.lib import common, live
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -58,7 +58,11 @@ class Service(xbmc.Monitor):
         if sender != 'sharekodi':
             return
         try:
-            if method.endswith('stagepart'):
+            if method.endswith('live-start'):
+                live.start(json.loads(data))
+            elif method.endswith('live-stop'):
+                live.stop()
+            elif method.endswith('stagepart'):
                 self.add_part(json.loads(data))
             elif method.endswith('stage'):
                 self.add_stage(json.loads(data))
@@ -130,6 +134,7 @@ def main():
     monitor = Service()
     monitor.waitForAbort()
 
+    live.stop()
     server.shutdown()
     xbmcgui.Window(10000).clearProperty(common.PORT_PROPERTY)
 
