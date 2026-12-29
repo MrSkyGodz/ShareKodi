@@ -2,16 +2,13 @@
 """Live tab sharing (prototype).
 
 The browser extension asks for a session through Kodi's own password protected JSON-RPC:
-JSONRPC.NotifyAll {sender: "sharekodi", message: "live-start", data: {token, port, mode}}.
+JSONRPC.NotifyAll {sender: "sharekodi", message: "live-start", data: {token, port}}.
 Only then does this open a listener on the local network, for one connection that must
 present the same one-time token. The browser sends an MPEG-TS stream over WebSocket;
-it is handed to Kodi's player on this device only:
+it is sent to udp://127.0.0.1:<port+1> on this device, which Kodi plays as a realtime stream.
 
-  mode "udp":  sent to udp://127.0.0.1:<port+1>, Kodi opens that (realtime path);
-  mode "http": served at http://127.0.0.1:<port+1>/live.ts.
-
-Text frames go back to the browser: {"kf": true} when playback starts (send a keyframe now)
-and {"status": {...}} once a second (bytes received, player state), for the popup.
+Text frames go back to the browser: {"kf": true} when playback starts (send a keyframe now),
+{"rx": n} every 100 ms (bytes received) and {"status": {...}} once a second, for the popup.
 """
 import base64
 import hashlib
@@ -61,99 +58,92 @@ def read_exact(sock, n):
 
 
 class Output(object):
-    """Where the received stream goes on this device."""
+    """Sends the stream to Kodi's player on this device. Kodi treats only udp:// and rtp:// as
+    realtime (DVDInputStreamFFmpeg); an http:// stream goes through its file cache and buffers."""
 
-    def __init__(self, mode, port):
-        self.mode = mode
+    def __init__(self, port):
         self.port = port
-        self.lock = threading.Lock()
-        self.clients = []
-        self.requests = []   # first lines of Kodi's requests, for the popup (HTTP mode)
-        if mode == 'udp':
-            self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 4 * 1024 * 1024)
-            # buffer_size: a keyframe arrives as one burst; Android's default receive buffer drops part of it
-            self.url = 'udp://127.0.0.1:%d?buffer_size=8388608&fifo_size=1000000&overrun_nonfatal=1' % port
-        else:
-            self.srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-            self.srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            self.srv.bind(('127.0.0.1', 0))  # any free port: a fixed one may still be held by an earlier session
-            self.srv.listen(2)
-            self.url = 'http://127.0.0.1:%d/live.ts' % self.srv.getsockname()[1]
-            threading.Thread(target=self.accept, daemon=True).start()
-        self.on_client = None
-
-    def accept(self):
-        while True:
-            try:
-                c, _ = self.srv.accept()
-            except OSError:
-                return
-            try:
-                c.settimeout(5)
-                req = c.recv(4096)  # the request; any path gets the stream
-                line = req.split(b'\r\n', 1)[0].decode('latin-1')[:60]
-                self.requests = (self.requests + [line])[-4:]
-                log('kodi request: %s' % line)
-                c.sendall(b'HTTP/1.0 200 OK\r\nContent-Type: video/mp2t\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n')
-                if line.startswith('HEAD'):
-                    c.close()
-                    continue
-                c.settimeout(None)
-                c.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-            except OSError:
-                c.close()
-                continue
-            with self.lock:
-                self.clients.append(c)
-            if self.on_client:
-                self.on_client()
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 4 * 1024 * 1024)
+        # buffer_size: a keyframe arrives as one burst; Android's default receive buffer drops part of it
+        self.url = 'udp://127.0.0.1:%d?buffer_size=8388608&fifo_size=1000000&overrun_nonfatal=1' % port
 
     def write(self, data):
-        if self.mode == 'udp':
-            for i in range(0, len(data), UDP_CHUNK):
-                try:
-                    self.sock.sendto(data[i:i + UDP_CHUNK], ('127.0.0.1', self.port))
-                except OSError:
-                    pass
-            return
-        with self.lock:
-            for c in list(self.clients):
-                try:
-                    c.sendall(data)
-                except OSError:
-                    self.clients.remove(c)
-                    c.close()
+        for i in range(0, len(data), UDP_CHUNK):
+            try:
+                self.sock.sendto(data[i:i + UDP_CHUNK], ('127.0.0.1', self.port))
+            except OSError:
+                pass
 
     def close(self):
         try:
-            if self.mode == 'udp':
-                self.sock.close()
-            else:
-                self.srv.close()
-                with self.lock:
-                    for c in self.clients:
-                        c.close()
+            self.sock.close()
         except OSError:
             pass
+
+
+class Watchdog(object):
+    """Kodi never catches up on a live stream: after a stall it buffers and plays on from there
+    (VideoPlayer::HandlePlaySpeed), so every Wi-Fi hiccup adds delay for good. Compare how far the
+    player is behind the incoming stream with how far behind it was once settled; when that has
+    grown by more than GROW seconds for 3 checks in a row, the stream is reopened (about a second of black)."""
+    GROW = 1.0
+    SETTLE = 3.0     # seconds after (re)opening before the base delay is taken
+    PAUSE = 15.0     # at most one reopen per this many seconds
+
+    def __init__(self):
+        self.t0 = None
+        self.base = None
+        self.opened = 0.0
+        self.last_reopen = 0.0
+        self.last_time = None
+        self.slow = 0
+        self.extra = 0.0
+
+    def begin(self, now):
+        self.t0 = self.opened = now
+
+    def check(self, now, state):
+        """True when the stream should be reopened."""
+        t = state.get('time') or 0
+        if not state.get('playing') or self.t0 is None or t <= 0:
+            return False
+        if self.last_time is not None and t <= self.last_time:
+            return False  # player time not moving (paused, stalled): nothing to compare yet
+        self.last_time = t
+        behind = (now - self.t0) - t
+        if self.base is None:
+            if now - self.opened >= self.SETTLE:
+                self.base = behind
+            return False
+        self.extra = max(0.0, behind - self.base)
+        self.slow = self.slow + 1 if self.extra > self.GROW else 0
+        if self.slow >= 3 and now - self.last_reopen >= self.PAUSE:
+            self.base = None
+            self.slow = 0
+            self.extra = 0.0
+            self.last_time = None
+            self.opened = self.last_reopen = now
+            return True
+        return False
 
 
 class LiveSession(object):
     """One sharing session: a LAN listener for one WebSocket client with the token."""
 
-    def __init__(self, token, port, mode='udp', play=None, stop=None, player_state=None):
+    def __init__(self, token, port, play=None, stop=None, player_state=None):
         self.token = str(token)
         self.port = int(port)
-        self.mode = 'http' if mode == 'http' else 'udp'
         self.play = play                  # play(url) -> starts Kodi's player
         self.stop_player = stop
         self.player_state = player_state  # () -> dict
         self.closed = False
         self.received = 0
+        self.resyncs = 0
         self.conn = None
         self.send_lock = threading.Lock()
         self.lsock = None
-        self.out = Output(self.mode, self.port + 1)  # first: if this fails, no listener is left open
+        self.out = Output(self.port + 1)  # first: if this fails, no listener is left open
         try:
             self.lsock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             self.lsock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -173,7 +163,7 @@ class LiveSession(object):
             self.out.close()
             raise
         threading.Thread(target=self.run, daemon=True).start()
-        log('listening on %d (%s)' % (self.port, self.mode))
+        log('listening on %d' % self.port)
 
     def run(self):
         try:
@@ -236,8 +226,8 @@ class LiveSession(object):
 
     def serve(self, c):
         started = False
-        self.out.on_client = lambda: self.send_text({'kf': True})
         last_status = last_ack = time.time()
+        watch = Watchdog()
         while not self.closed:
             b1, b2 = read_exact(c, 2)
             op = b1 & 0x0F
@@ -262,11 +252,12 @@ class LiveSession(object):
                 continue
             self.received += len(payload)
             self.out.write(payload)
+            now = time.time()
             if not started:
                 started = True
+                watch.begin(now)
                 if self.play:
                     threading.Thread(target=self.start_player, daemon=True).start()
-            now = time.time()
             if now - last_ack >= 0.1:
                 # how much has really arrived: the browser measures the queue end to end from this
                 last_ack = now
@@ -274,21 +265,22 @@ class LiveSession(object):
             if now - last_status >= 1.0:
                 last_status = now
                 state = self.player_state() if self.player_state else {}
+                if watch.check(now, state) and self.play:
+                    self.resyncs += 1
+                    log('delay grew, reopening the stream')
+                    threading.Thread(target=self.start_player, daemon=True).start()
                 state['rx'] = self.received
-                state['mode'] = self.mode
-                if self.mode == 'http':
-                    state['req'] = list(self.out.requests)
-                    state['clients'] = len(self.out.clients)
+                state['extra'] = round(watch.extra, 1)
+                state['resyncs'] = self.resyncs
                 self.send_text({'status': state})
 
     def start_player(self):
         time.sleep(0.2)  # a few packets in flight first
         self.play(self.out.url)
-        if self.mode == 'udp':
-            # Kodi joins the UDP stream whenever it opens it: ask for a fresh picture then.
-            for delay in (0.4, 1.0):
-                time.sleep(delay)
-                self.send_text({'kf': True})
+        # Kodi joins the UDP stream whenever it opens it: ask for a fresh picture then.
+        for delay in (0.4, 1.0):
+            time.sleep(delay)
+            self.send_text({'kf': True})
 
     def close(self):
         if self.closed:
@@ -356,7 +348,7 @@ def start(data):
         if _session and not _session.closed:
             _session.close()
         try:
-            _session = LiveSession(token, port, data.get('mode', 'udp'), _play, _stop, _state)
+            _session = LiveSession(token, port, play=_play, stop=_stop, player_state=_state)
         except Exception as e:  # noqa: shown on the TV, the browser only sees a timeout
             _session = None
             log('could not start: %s' % e)
