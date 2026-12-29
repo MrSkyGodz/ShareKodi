@@ -4,8 +4,8 @@
 // Integrity rules (see research/ekran-paylasimi.md, section 6):
 // - frames are drawn into a fixed-size canvas, so the encoder never sees a size change;
 // - a frame is re-sent at least every 100 ms, so the stream never goes quiet;
-// - when the socket backs up, nothing is encoded until it drains, then a keyframe restarts the picture
-//   (whole pictures are skipped, never parts of one: no smearing or green blocks);
+// - when the socket backs up, nothing is encoded until it drains; nothing already encoded is dropped,
+//   so no keyframe is needed to resume (keyframes are 10-20x larger and would clog it again);
 // - audio and video timestamps come from one clock (performance.now() since start).
 
 /* global TsMuxer */
@@ -111,7 +111,8 @@ class LiveSender {
     if (this.stopped || !this.venc || this.venc.state !== 'configured') return;
     this.lastEncode = performance.now();
     if (this.checkBackpressure()) { this.stats.skipped++; return; }
-    if (this.venc.encodeQueueSize > 2) { this.stats.skipped++; this.wantKey = true; return; }
+    // a frame skipped before encoding leaves the stream intact: the next one refers to the last sent
+    if (this.venc.encodeQueueSize > 2) { this.stats.skipped++; return; }
     const frame = new VideoFrame(this.canvas, { timestamp: Math.round(this.now()) });
     const key = this.wantKey || this.frameNo % this.o.gop === 0;
     this.venc.encode(frame, { keyFrame: key });
@@ -130,8 +131,8 @@ class LiveSender {
     return Math.round(this.inFlight() * 8 / (this.bitrate + this.o.audioBitrate) * 1000);
   }
 
-  // Wi-Fi can't keep up: stop encoding until the queue drains, lower the bit rate, restart with a keyframe.
-  // Whole pictures are skipped, never parts of one. After 10 calm seconds the bit rate creeps back up.
+  // Wi-Fi can't keep up: stop encoding until the queue drains and lower the bit rate.
+  // After 10 calm seconds the bit rate creeps back up.
   checkBackpressure() {
     const ms = this.queueMs();
     const now = performance.now();
@@ -140,7 +141,6 @@ class LiveSender {
       this.setBitrate(this.bitrate * 0.7);
     } else if (this.congested && ms < 60) {
       this.congested = false;
-      this.wantKey = true;
       this.calmSince = now;
     } else if (!this.congested && this.calmSince && now - this.calmSince > 10000 && this.bitrate < this.o.videoBitrate) {
       this.calmSince = now;
