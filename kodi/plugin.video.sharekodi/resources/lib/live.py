@@ -72,13 +72,14 @@ class Output(object):
         if mode == 'udp':
             self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 4 * 1024 * 1024)
-            self.url = 'udp://127.0.0.1:%d?fifo_size=1000000&overrun_nonfatal=1' % port
+            # buffer_size: a keyframe arrives as one burst; Android's default receive buffer drops part of it
+            self.url = 'udp://127.0.0.1:%d?buffer_size=8388608&fifo_size=1000000&overrun_nonfatal=1' % port
         else:
             self.srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             self.srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            self.srv.bind(('127.0.0.1', port))
+            self.srv.bind(('127.0.0.1', 0))  # any free port: a fixed one may still be held by an earlier session
             self.srv.listen(2)
-            self.url = 'http://127.0.0.1:%d/live.ts' % port
+            self.url = 'http://127.0.0.1:%d/live.ts' % self.srv.getsockname()[1]
             threading.Thread(target=self.accept, daemon=True).start()
         self.on_client = None
 
@@ -151,12 +152,19 @@ class LiveSession(object):
         self.received = 0
         self.conn = None
         self.send_lock = threading.Lock()
-        self.lsock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        self.lsock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        self.lsock.bind(('0.0.0.0', self.port))
-        self.lsock.listen(1)
-        self.lsock.settimeout(IDLE_CLOSE)
-        self.out = Output(self.mode, self.port + 1)
+        self.lsock = None
+        self.out = Output(self.mode, self.port + 1)  # first: if this fails, no listener is left open
+        try:
+            self.lsock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            self.lsock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            self.lsock.bind(('0.0.0.0', self.port))
+            self.lsock.listen(1)
+            self.lsock.settimeout(IDLE_CLOSE)
+        except OSError:
+            if self.lsock:
+                self.lsock.close()
+            self.out.close()
+            raise
         threading.Thread(target=self.run, daemon=True).start()
         log('listening on %d (%s)' % (self.port, self.mode))
 
@@ -333,7 +341,13 @@ def start(data):
     with _lock:
         if _session and not _session.closed:
             _session.close()
-        _session = LiveSession(token, port, data.get('mode', 'udp'), _play, _stop, _state)
+        try:
+            _session = LiveSession(token, port, data.get('mode', 'udp'), _play, _stop, _state)
+        except Exception as e:  # noqa: shown on the TV, the browser only sees a timeout
+            _session = None
+            log('could not start: %s' % e)
+            xbmcgui.Dialog().notification('ShareKodi', 'Canlı paylaşım başlatılamadı: %s' % e, xbmcgui.NOTIFICATION_ERROR, 6000, False)
+            return
     xbmcgui.Dialog().notification('ShareKodi', 'Canlı paylaşım bekleniyor', xbmcgui.NOTIFICATION_INFO, 2000, False)
 
 
