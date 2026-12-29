@@ -71,6 +71,7 @@ class LiveSender {
     this.readVideo(new MediaStreamTrackProcessor({ track: vt }).readable.getReader());
     this.keepAlive = setInterval(() => {
       if (performance.now() - this.lastEncode > 100) this.encodeCanvas();
+      this.fillSilence();
     }, 50);
 
     if (at) {
@@ -82,6 +83,7 @@ class LiveSender {
         error: e => this.stop('audio encoder: ' + e.message)
       });
       this.aenc.configure({ codec: 'mp4a.40.2', sampleRate: this.audioRate, numberOfChannels: this.audioChannels, bitrate: o.audioBitrate, aac: { format: 'adts' } });
+      this.lastAudioAt = performance.now();
       this.readAudio(new MediaStreamTrackProcessor({ track: at }).readable.getReader());
     }
     this.statusTimer = setInterval(() => this.report(), 1000);
@@ -171,6 +173,7 @@ class LiveSender {
     while (!this.stopped) {
       const { value: data, done } = await reader.read();
       if (done) break;
+      this.lastAudioAt = performance.now();
       if (this.congested || !this.aenc || this.aenc.state !== 'configured') { data.close(); continue; }
       // Our own timestamps: one clock with the video, continuous between chunks.
       const dur = data.numberOfFrames / data.sampleRate * 1e6;
@@ -182,6 +185,25 @@ class LiveSender {
       this.aenc.encode(copy);
       copy.close();
     }
+  }
+
+  // Kodi treats a gap in the audio as a stall and starts buffering (VideoPlayer, realtime streams),
+  // so when the tab has sent no sound at all for 300 ms the gap is filled with silence.
+  // Not sooner: tab audio normally arrives some 100 ms late, and filling that would push the sound back.
+  fillSilence() {
+    if (this.stopped || this.congested || !this.aenc || this.aenc.state !== 'configured') return;
+    if (performance.now() - this.lastAudioAt < 300) return;
+    if (this.audioNext == null) this.audioNext = Math.max(0, this.now() - 300_000);
+    const gap = this.now() - this.audioNext;
+    if (gap < 50_000) return;
+    const n = Math.round(gap / 1e6 * this.audioRate);
+    const silence = new AudioData({
+      format: 'f32-planar', sampleRate: this.audioRate, numberOfFrames: n, numberOfChannels: this.audioChannels,
+      timestamp: Math.round(this.audioNext), data: new Float32Array(n * this.audioChannels)
+    });
+    this.audioNext += n / this.audioRate * 1e6;
+    this.aenc.encode(silence);
+    silence.close();
   }
 
   // AudioData with a new timestamp, down-mixed to at most two channels.

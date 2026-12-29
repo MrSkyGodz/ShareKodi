@@ -33,6 +33,8 @@ for (let s = 0; s < secs + 2; s++) {
   const at = ac.currentTime + s - (performance.now() - t0) / 1000;
   if (at > ac.currentTime) { o.start(at); o.stop(at + 0.08); }
 }
+// ?gap=1: the tab sends no sound at all from 3 s to 5 s (tests the silence filler)
+if (q.get('gap') === '1') { setTimeout(() => ac.suspend(), 3000); setTimeout(() => ac.resume(), 5000); }
 const stream = new MediaStream([...c.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]);
 const log = m => { document.getElementById('log').textContent += m + '\n'; };
 window.result = null;

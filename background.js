@@ -768,7 +768,7 @@ function setLive(next) {
   }
 }
 
-async function liveStart(tabId, streamId, mode, playLocal) {
+async function liveStart(tabId, streamId, playLocal) {
   const helper = await helperStatus();
   if (!helper.enabled || !versionAtLeast(helper.version, LIVE_MIN_HELPER)) {
     throw new Error(t('live_need_helper', { v: LIVE_MIN_HELPER }));
@@ -777,7 +777,7 @@ async function liveStart(tabId, streamId, mode, playLocal) {
   const { host } = await chrome.storage.sync.get({ host: '' });
   const token = liveToken();
   setLive({ state: 'connecting', tabId });
-  await kodiRpc('JSONRPC.NotifyAll', { sender: 'sharekodi', message: 'live-start', data: { token, port: LIVE_PORT, mode: mode === 'http' ? 'http' : 'udp' } });
+  await kodiRpc('JSONRPC.NotifyAll', { sender: 'sharekodi', message: 'live-start', data: { token, port: LIVE_PORT } });
   await ensureOffscreen();
   const res = await chrome.runtime.sendMessage({
     target: 'offscreen', type: 'live-start', streamId, playLocal: !!playLocal,
@@ -857,7 +857,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         await chrome.storage.local.set({ history: [] });
         return true;
       }
-      case 'liveStart': return liveStart(msg.tabId, msg.streamId, msg.mode, msg.playLocal);
+      case 'liveStart': return liveStart(msg.tabId, msg.streamId, msg.playLocal);
       case 'liveStop': return liveStop();
       case 'liveState': return live;
       case 'live-status': {

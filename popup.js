@@ -229,11 +229,10 @@ async function liveToggle() {
     setStatus(t('live_err_capture') + ' ' + e.message, 'error');
     return;
   }
-  const mode = $('liveMode').value;
-  chrome.storage.local.set({ liveMode: mode, liveLocal: $('liveLocal').checked });
+  chrome.storage.local.set({ liveLocal: $('liveLocal').checked });
   $('liveBtn').disabled = true;
   setStatus(t('live_connecting'));
-  const res = await msg({ type: 'liveStart', tabId: tab.id, streamId, mode, playLocal: $('liveLocal').checked });
+  const res = await msg({ type: 'liveStart', tabId: tab.id, streamId, playLocal: $('liveLocal').checked });
   $('liveBtn').disabled = false;
   if (res.ok) setStatus('');
   else setStatus(res.error, 'error');
@@ -254,7 +253,7 @@ async function refreshLive() {
   else if (l.state === 'live' && l.status) {
     const s = l.status;
     let tv = s.helper ? t(s.helper.playing ? 'live_tv_playing' : 'live_tv_waiting') : t('live_tv_waiting');
-    if (s.helper && s.helper.mode === 'http') tv += ' · ' + t('live_http', { n: s.helper.clients || 0, req: (s.helper.req || []).join(', ') || '—' });
+    if (s.helper && s.helper.resyncs) tv += ' · ' + t('live_resyncs', { n: s.helper.resyncs });
     text = t('live_stats', { fps: s.fps, mbps: (s.kbps / 1000).toFixed(1) }) + ' · ' + t('live_queue', { ms: s.queueMs ?? 0 }) + ' · ' + tv + (s.skipped ? ' · ' + t('live_skipped', { n: s.skipped }) : '');
   } else if (l.error) text = l.error;
   info.textContent = text;
@@ -262,8 +261,7 @@ async function refreshLive() {
 }
 
 async function wireLive() {
-  const { liveMode, liveLocal } = await chrome.storage.local.get({ liveMode: 'udp', liveLocal: false });
-  $('liveMode').value = liveMode;
+  const { liveLocal } = await chrome.storage.local.get({ liveLocal: false });
   $('liveLocal').checked = liveLocal;
   $('liveBtn').onclick = liveToggle;
   $('liveTimer').onclick = () => chrome.tabs.create({ url: chrome.runtime.getURL('live/sayac.html') });
