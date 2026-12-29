@@ -37,6 +37,8 @@ UDP_CHUNK = 7 * 188           # whole 188-byte TS packets per datagram (1316 byt
 UDP_SEND_BUFFER = 4 * 1024 * 1024
 UDP_RECV_BUFFER = 8 * 1024 * 1024   # asked of Kodi's reader: a keyframe arrives as one burst
 UDP_FIFO = 1000000                  # Kodi's (ffmpeg's) reader queue, in 188-byte packets
+UDP_READ_TIMEOUT = 3.0        # seconds without data before Kodi's player gives up and stops by itself;
+                              # without it the player waits forever on a dead stream and Kodi hangs
 PLAY_AFTER = 0.2              # seconds of stream in flight before Kodi is told to play
 KEYFRAME_AFTER = (0.4, 1.0)   # ask the browser for a keyframe this long after Kodi opens the stream
 STATUS_EVERY = 1.0            # seconds between status reports (and watchdog checks)
@@ -77,7 +79,8 @@ class Output(object):
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, UDP_SEND_BUFFER)
         # buffer_size: Android's default receive buffer drops part of a keyframe burst
-        self.url = 'udp://127.0.0.1:%d?buffer_size=%d&fifo_size=%d&overrun_nonfatal=1' % (port, UDP_RECV_BUFFER, UDP_FIFO)
+        self.url = 'udp://127.0.0.1:%d?timeout=%d&buffer_size=%d&fifo_size=%d&overrun_nonfatal=1' % (
+            port, int(UDP_READ_TIMEOUT * 1e6), UDP_RECV_BUFFER, UDP_FIFO)
 
     def write(self, data):
         for i in range(0, len(data), UDP_CHUNK):
@@ -331,9 +334,12 @@ def _play(url):
 
 
 def _stop(url):
+    """Stops Kodi's player if it is playing our stream. Compared by address and port only:
+    Kodi may report the URL with its options reordered or dropped."""
     p = xbmc.Player()
+    ours = url.split('?')[0]
     try:
-        if p.isPlaying() and p.getPlayingFile().split('?')[0] == url.split('?')[0]:
+        if p.isPlaying() and p.getPlayingFile().startswith(ours):
             p.stop()
     except RuntimeError:
         pass
