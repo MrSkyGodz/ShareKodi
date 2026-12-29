@@ -12,10 +12,10 @@ const CONNECT_TRIES = 6;       // the helper opens its listener only after Kodi 
 const CONNECT_RETRY_MS = 500;
 const CAPTURE_MAX = { maxWidth: 1920, maxHeight: 1080, maxFrameRate: 30 }; // what Chrome captures; sender scales it
 
-async function connect(stream, wsUrl, opts) {
+async function connect(stream, wsUrl) {
   let last;
   for (let i = 0; i < CONNECT_TRIES; i++) {
-    const s = new LiveSender(stream, wsUrl, opts, status);
+    const s = new LiveSender(stream, wsUrl, status);
     try {
       await s.start();
       return s;
@@ -44,7 +44,7 @@ chrome.runtime.onMessage.addListener((msg, sender_, reply) => {
         ac.createMediaStreamSource(stream).connect(ac.destination);
       }
       status({ state: 'connecting' });
-      sender = await connect(stream, msg.wsUrl, msg.opts || {});
+      sender = await connect(stream, msg.wsUrl);
     })().then(() => reply({ ok: true }), e => {
       status({ state: 'stopped', reason: e.message });
       reply({ ok: false, error: e.message });

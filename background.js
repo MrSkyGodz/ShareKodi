@@ -739,7 +739,7 @@ function setupAllowed(method, p) {
 // encodes and streams it to the helper on the TV over a WebSocket opened for this session only.
 
 const LIVE_PORT = 47801;
-const LIVE_MIN_HELPER = '1.1.0';
+const LIVE_MIN_HELPER = '1.3.0';
 let live = { state: 'off' }; // { state, tabId, status, error }
 
 function liveToken() {

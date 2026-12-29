@@ -38,7 +38,7 @@ if (q.get('gap') === '1') { setTimeout(() => ac.suspend(), 3000); setTimeout(() 
 const stream = new MediaStream([...c.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]);
 const log = m => { document.getElementById('log').textContent += m + '\n'; };
 window.result = null;
-const sender = new LiveSender(stream, 'ws://127.0.0.1:47801/live?t=' + 't'.repeat(32), {}, st => {
+const sender = new LiveSender(stream, 'ws://127.0.0.1:47801/live?t=' + 't'.repeat(32), st => {
   log(JSON.stringify(st));
   if (st.state === 'stopped') window.result = sender.stats;
 });
