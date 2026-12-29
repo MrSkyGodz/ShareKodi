@@ -31,7 +31,10 @@ BIND_TRIES, BIND_WAIT = 10, 0.3   # an earlier session may still be letting go o
 UDP_CHUNK = 7 * 188           # whole 188-byte TS packets per datagram
 UDP_READ_TIMEOUT = 3.0        # seconds without data before Kodi's player stops by itself
                               # (without it the player waits forever on a dead stream and Kodi hangs)
-UDP_RECV_BUFFER = 8 * 1024 * 1024   # asked of Kodi's reader: a keyframe arrives as one burst
+UDP_RECV_BUFFER = 8 * 1024 * 1024   # asked of Kodi's reader (Android may grant less)
+UDP_PACE_BPS = 20_000_000     # send to Kodi at most this fast: a keyframe sent in one burst overflows
+                              # the TV's UDP receive buffer and the lost packets show as broken picture
+UDP_PACE_SLEEP_MIN = 0.002    # seconds; shorter waits are saved up (the OS can't sleep that briefly)
 TV_STATE_EVERY = 1.0          # seconds between {"tv": ...} messages
 KEYFRAME_AFTER_PLAY = 0.5     # seconds after telling Kodi to play, ask the browser for a picture
 
@@ -84,6 +87,7 @@ class LiveSession(object):
         self.closed = False
         self.received = 0
         self.conn = None
+        self.next_send = 0.0      # pacing: when the next datagram may go
         self.lock = threading.Lock()
         self.udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.lsock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -169,8 +173,10 @@ class LiveSession(object):
             if op != 0x2:   # only binary frames carry the stream
                 continue
             for i in range(0, len(payload), UDP_CHUNK):
+                chunk = payload[i:i + UDP_CHUNK]
+                self.pace(len(chunk))
                 try:
-                    self.udp.sendto(payload[i:i + UDP_CHUNK], ('127.0.0.1', self.port + 1))
+                    self.udp.sendto(chunk, ('127.0.0.1', self.port + 1))
                 except OSError:
                     pass
             if not self.received and self.play:
@@ -180,6 +186,13 @@ class LiveSession(object):
             if self.tv_state and now - last_state >= TV_STATE_EVERY:
                 last_state = now
                 self.send_text({'tv': self.tv_state()})
+
+    def pace(self, nbytes):
+        now = time.monotonic()
+        self.next_send = max(self.next_send, now) + nbytes * 8.0 / UDP_PACE_BPS
+        wait = self.next_send - time.monotonic() - nbytes * 8.0 / UDP_PACE_BPS
+        if wait >= UDP_PACE_SLEEP_MIN:
+            time.sleep(wait)
 
     def start_player(self):
         self.play(self.url)
