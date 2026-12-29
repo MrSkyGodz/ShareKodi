@@ -125,7 +125,9 @@ class LiveSender {
 
   // Bytes sent but not yet at the TV: the browser's queue plus both operating systems' socket buffers.
   inFlight() {
-    return this.ackRx == null ? this.ws.bufferedAmount : Math.max(this.ws.bufferedAmount, this.stats.sentBytes - this.ackRx);
+    // no acknowledgement for a second and nothing left here: don't wait on it forever
+    if (this.ackRx == null || performance.now() - this.ackAt > 1000) return this.ws.bufferedAmount;
+    return Math.max(this.ws.bufferedAmount, this.stats.sentBytes - this.ackRx);
   }
 
   // Queue in milliseconds at the current bit rate.
@@ -134,7 +136,7 @@ class LiveSender {
   }
 
   // Wi-Fi can't keep up: stop encoding until the queue drains and lower the bit rate.
-  // After 10 calm seconds the bit rate creeps back up.
+  // Every 5 calm seconds the bit rate goes back up by a quarter.
   checkBackpressure() {
     const ms = this.queueMs();
     const now = performance.now();
@@ -144,9 +146,9 @@ class LiveSender {
     } else if (this.congested && ms < 60) {
       this.congested = false;
       this.calmSince = now;
-    } else if (!this.congested && this.calmSince && now - this.calmSince > 10000 && this.bitrate < this.o.videoBitrate) {
+    } else if (!this.congested && this.calmSince && now - this.calmSince > 5000 && this.bitrate < this.o.videoBitrate) {
       this.calmSince = now;
-      this.setBitrate(this.bitrate * 1.15);
+      this.setBitrate(this.bitrate * 1.25);
     }
     return this.congested;
   }
@@ -235,7 +237,7 @@ class LiveSender {
     if (typeof data !== 'string') return;
     let m;
     try { m = JSON.parse(data); } catch { return; }
-    if (typeof m.rx === 'number') this.ackRx = m.rx;
+    if (typeof m.rx === 'number') { this.ackRx = m.rx; this.ackAt = performance.now(); }
     if (m.kf) this.wantKey = true;              // the TV started playing: give it a picture now
     if (m.status) this.stats.helper = m.status; // bytes received, player state
   }
