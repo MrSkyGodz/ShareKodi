@@ -734,6 +734,72 @@ function setupAllowed(method, p) {
   }
 }
 
+// ---------- live tab sharing (prototype) ----------
+// The popup gets a tab capture stream id on the user's click; the offscreen document captures,
+// encodes and streams it to the helper on the TV over a WebSocket opened for this session only.
+
+const LIVE_PORT = 47801;
+const LIVE_MIN_HELPER = '1.1.0';
+let live = { state: 'off' }; // { state, tabId, status, error }
+
+function liveToken() {
+  const b = crypto.getRandomValues(new Uint8Array(24));
+  return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+async function ensureOffscreen() {
+  const has = await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] });
+  if (has.length) return;
+  await chrome.offscreen.createDocument({
+    url: 'live/offscreen.html',
+    reasons: ['USER_MEDIA'],
+    justification: 'Encode the shared tab and stream it to the user\'s Kodi.'
+  });
+}
+
+function setLive(next) {
+  const prevTab = live.tabId;
+  live = next;
+  if (prevTab != null && prevTab !== next.tabId) setBadge(prevTab, 0);
+  if (next.tabId != null) {
+    const on = next.state === 'live' || next.state === 'connecting';
+    chrome.action.setBadgeBackgroundColor({ tabId: next.tabId, color: on ? '#d93025' : '#666' }).catch(() => {});
+    chrome.action.setBadgeText({ tabId: next.tabId, text: on ? 'TV' : '' }).catch(() => {});
+  }
+}
+
+async function liveStart(tabId, streamId, mode, playLocal) {
+  const helper = await helperStatus();
+  if (!helper.enabled || !versionAtLeast(helper.version, LIVE_MIN_HELPER)) {
+    throw new Error(t('live_need_helper', { v: LIVE_MIN_HELPER }));
+  }
+  if (live.state === 'live' || live.state === 'connecting') await liveStop();
+  const { host } = await chrome.storage.sync.get({ host: '' });
+  const token = liveToken();
+  setLive({ state: 'connecting', tabId });
+  await kodiRpc('JSONRPC.NotifyAll', { sender: 'sharekodi', message: 'live-start', data: { token, port: LIVE_PORT, mode: mode === 'http' ? 'http' : 'udp' } });
+  await ensureOffscreen();
+  const res = await chrome.runtime.sendMessage({
+    target: 'offscreen', type: 'live-start', streamId, playLocal: !!playLocal,
+    wsUrl: `ws://${host}:${LIVE_PORT}/live?t=${token}`
+  });
+  if (!res?.ok) {
+    setLive({ state: 'off', tabId, error: res?.error || 'error' });
+    throw new Error(t('live_err_connect', { port: LIVE_PORT }) + (res?.error ? ' (' + res.error + ')' : ''));
+  }
+  return true;
+}
+
+async function liveStop() {
+  await chrome.runtime.sendMessage({ target: 'offscreen', type: 'live-stop' }).catch(() => {});
+  kodiRpc('JSONRPC.NotifyAll', { sender: 'sharekodi', message: 'live-stop', data: {} }).catch(() => {});
+  setLive({ state: 'off', tabId: live.tabId });
+  chrome.offscreen.closeDocument().catch(() => {});
+  return true;
+}
+
+chrome.tabs.onRemoved.addListener(tabId => { if (live.tabId === tabId && live.state !== 'off') liveStop(); });
+
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   (async () => {
     await i18nReady;
@@ -789,6 +855,20 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         clearTimeout(historySaveTimer);
         (await getHistory()).length = 0;
         await chrome.storage.local.set({ history: [] });
+        return true;
+      }
+      case 'liveStart': return liveStart(msg.tabId, msg.streamId, msg.mode, msg.playLocal);
+      case 'liveStop': return liveStop();
+      case 'liveState': return live;
+      case 'live-status': {
+        const s = msg.status || {};
+        if (s.state === 'stopped') {
+          setLive({ state: 'off', tabId: live.tabId, error: s.reason && !/^(stopped|replaced|done)$/.test(s.reason) ? s.reason : '' });
+          chrome.offscreen.closeDocument().catch(() => {});
+          kodiRpc('JSONRPC.NotifyAll', { sender: 'sharekodi', message: 'live-stop', data: {} }).catch(() => {});
+        } else {
+          live = { ...live, state: s.state, status: s };
+        }
         return true;
       }
       case 'helper': return helperStatus();

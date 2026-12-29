@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>live test</title></head>
+<body style="margin:0;background:#000">
+<canvas id="c" width="1280" height="720"></canvas>
+<pre id="log" style="color:#0f0"></pre>
+<script src="ts.js"></script>
+<script src="sender.js"></script>
+<script>
+// Developer test: a canvas with a clock that flashes white and a 1 kHz beep at each full second,
+// streamed with the real LiveSender to ws://127.0.0.1:47801. ?secs=10
+const q = new URLSearchParams(location.search);
+const secs = Number(q.get('secs') || 10);
+const c = document.getElementById('c'), g = c.getContext('2d');
+const t0 = performance.now();
+function draw() {
+  const t = performance.now() - t0;
+  const flash = t % 1000 < 80;
+  g.fillStyle = flash ? '#fff' : '#123';
+  g.fillRect(0, 0, 1280, 720);
+  g.fillStyle = flash ? '#000' : '#fff';
+  g.font = 'bold 200px sans-serif';
+  g.fillText((t / 1000).toFixed(2), 260, 430);
+  requestAnimationFrame(draw);
+}
+draw();
+const ac = new AudioContext();
+const dest = ac.createMediaStreamDestination();
+for (let s = 0; s < secs + 2; s++) {
+  const o = ac.createOscillator(), gain = ac.createGain();
+  o.frequency.value = 1000; gain.gain.value = 0.5;
+  o.connect(gain).connect(dest);
+  // align with the canvas flash: both start at t0
+  const at = ac.currentTime + s - (performance.now() - t0) / 1000;
+  if (at > ac.currentTime) { o.start(at); o.stop(at + 0.08); }
+}
+const stream = new MediaStream([...c.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]);
+const log = m => { document.getElementById('log').textContent += m + '\n'; };
+window.result = null;
+const sender = new LiveSender(stream, 'ws://127.0.0.1:47801/live?t=' + 't'.repeat(32), {}, st => {
+  log(JSON.stringify(st));
+  if (st.state === 'stopped') window.result = sender.stats;
+});
+sender.start().then(() => setTimeout(() => sender.stop('done'), secs * 1000), e => { window.result = { error: e.message }; });
+</script>
+</body></html>

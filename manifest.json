@@ -10,7 +10,9 @@
     "webRequest",
     "notifications",
     "cookies",
-    "clipboardRead"
+    "clipboardRead",
+    "tabCapture",
+    "offscreen"
   ],
   "host_permissions": [
     "<all_urls>"

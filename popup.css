@@ -142,6 +142,18 @@ button:disabled { opacity: .45; cursor: default; }
 .visit-day:first-child { margin-top: 4px; }
 .history .media li:first-child { border-top: 0; }
 
+.live { padding: 2px 0 10px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.live-btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 9px 12px; border-radius: 10px; background: var(--key); color: var(--ink); font-weight: 600; }
+.live-btn:hover { background: var(--key-hi); }
+.live-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.live-btn.on { background: #d93025; color: #fff; }
+.live-info { margin: 6px 0 0; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.live-info.err { color: #ff8a80; }
+.live-extra { display: flex; align-items: center; gap: 12px; margin-top: 6px; color: var(--muted); font-size: 11px; }
+.live-extra label { display: flex; align-items: center; gap: 4px; }
+.live-extra select { margin-left: auto; font-size: 11px; }
+.link { padding: 0; background: none; color: var(--muted); text-decoration: underline; font-size: 11px; }
+
 .empty { padding: 32px 8px 20px; color: var(--muted); text-align: center; }
 .empty p { margin: 0 auto; max-width: 34ch; }
 .empty .empty-title { color: var(--ink); font-size: 15px; font-weight: 600; margin-bottom: 6px; }
