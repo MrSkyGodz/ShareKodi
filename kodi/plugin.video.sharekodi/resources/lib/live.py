@@ -25,10 +25,21 @@ try:
 except ImportError:  # standalone test
     xbmc = xbmcgui = None
 
-WS_GUID = b'258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
-IDLE_CLOSE = 30.0        # listener closes if nobody connects in this many seconds
-UDP_CHUNK = 7 * 188      # whole TS packets per datagram
-MAX_FRAME = 8 * 1024 * 1024
+# Every tuning value of live sharing on the Kodi side, in one place.
+WS_GUID = b'258EAFA5-E914-47DA-95CA-C5AB0DC85B11'   # fixed by the WebSocket standard (RFC 6455)
+IDLE_CLOSE = 30.0             # listener closes if nobody connects in this many seconds
+HANDSHAKE_TIMEOUT = 5.0       # seconds for the browser to send its WebSocket request
+HANDSHAKE_MAX = 16384         # bytes; a longer request is refused
+MAX_FRAME = 8 * 1024 * 1024   # bytes; a longer WebSocket frame ends the session
+BIND_TRIES = 10               # an earlier session may still be letting go of the port ...
+BIND_WAIT = 0.3               # ... so try binding this many times, this many seconds apart
+UDP_CHUNK = 7 * 188           # whole 188-byte TS packets per datagram (1316 bytes, fits any network)
+UDP_SEND_BUFFER = 4 * 1024 * 1024
+UDP_RECV_BUFFER = 8 * 1024 * 1024   # asked of Kodi's reader: a keyframe arrives as one burst
+UDP_FIFO = 1000000                  # Kodi's (ffmpeg's) reader queue, in 188-byte packets
+PLAY_AFTER = 0.2              # seconds of stream in flight before Kodi is told to play
+KEYFRAME_AFTER = (0.4, 1.0)   # ask the browser for a keyframe this long after Kodi opens the stream
+STATUS_EVERY = 1.0            # seconds between status reports (and watchdog checks)
 
 
 def log(msg):
@@ -64,9 +75,9 @@ class Output(object):
     def __init__(self, port):
         self.port = port
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 4 * 1024 * 1024)
-        # buffer_size: a keyframe arrives as one burst; Android's default receive buffer drops part of it
-        self.url = 'udp://127.0.0.1:%d?buffer_size=8388608&fifo_size=1000000&overrun_nonfatal=1' % port
+        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, UDP_SEND_BUFFER)
+        # buffer_size: Android's default receive buffer drops part of a keyframe burst
+        self.url = 'udp://127.0.0.1:%d?buffer_size=%d&fifo_size=%d&overrun_nonfatal=1' % (port, UDP_RECV_BUFFER, UDP_FIFO)
 
     def write(self, data):
         for i in range(0, len(data), UDP_CHUNK):
@@ -87,7 +98,8 @@ class Watchdog(object):
     (VideoPlayer::HandlePlaySpeed), so every Wi-Fi hiccup adds delay for good. Compare how far the
     player is behind the incoming stream with how far behind it was once settled; when that has
     grown by more than GROW seconds for 3 checks in a row, the stream is reopened (about a second of black)."""
-    GROW = 1.0
+    GROW = 1.0       # seconds of extra delay that count as falling behind
+    CHECKS = 3       # ... for this many checks in a row
     SETTLE = 3.0     # seconds after (re)opening before the base delay is taken
     PAUSE = 15.0     # at most one reopen per this many seconds
 
@@ -118,7 +130,7 @@ class Watchdog(object):
             return False
         self.extra = max(0.0, behind - self.base)
         self.slow = self.slow + 1 if self.extra > self.GROW else 0
-        if self.slow >= 3 and now - self.last_reopen >= self.PAUSE:
+        if self.slow >= self.CHECKS and now - self.last_reopen >= self.PAUSE:
             self.base = None
             self.slow = 0
             self.extra = 0.0
@@ -147,14 +159,14 @@ class LiveSession(object):
         try:
             self.lsock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             self.lsock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            for attempt in range(10):  # an earlier session may still be letting go of the port
+            for attempt in range(BIND_TRIES):
                 try:
                     self.lsock.bind(('0.0.0.0', self.port))
                     break
                 except OSError:
-                    if attempt == 9:
+                    if attempt == BIND_TRIES - 1:
                         raise
-                    time.sleep(0.3)
+                    time.sleep(BIND_WAIT)
             self.lsock.listen(1)
             self.lsock.settimeout(IDLE_CLOSE)
         except OSError:
@@ -187,11 +199,11 @@ class LiveSession(object):
 
     def handshake(self, c):
         try:
-            c.settimeout(5)
+            c.settimeout(HANDSHAKE_TIMEOUT)
             req = b''
             while b'\r\n\r\n' not in req:
                 part = c.recv(4096)
-                if not part or len(req) > 16384:
+                if not part or len(req) > HANDSHAKE_MAX:
                     return False
                 req += part
             head = req.split(b'\r\n\r\n')[0].decode('latin-1')
@@ -261,7 +273,7 @@ class LiveSession(object):
             # every frame is acknowledged: the browser measures the queue end to end from this, and
             # waits for it to drain before it sends again, so the last frame must be acknowledged too
             self.send_text({'rx': self.received})
-            if now - last_status >= 1.0:
+            if now - last_status >= STATUS_EVERY:
                 last_status = now
                 state = self.player_state() if self.player_state else {}
                 if watch.check(now, state) and self.play:
@@ -274,10 +286,10 @@ class LiveSession(object):
                 self.send_text({'status': state})
 
     def start_player(self):
-        time.sleep(0.2)  # a few packets in flight first
+        time.sleep(PLAY_AFTER)
         self.play(self.out.url)
         # Kodi joins the UDP stream whenever it opens it: ask for a fresh picture then.
-        for delay in (0.4, 1.0):
+        for delay in KEYFRAME_AFTER:
             time.sleep(delay)
             self.send_text({'kf': True})
 
