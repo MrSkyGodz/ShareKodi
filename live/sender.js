@@ -3,14 +3,43 @@
 //
 // Integrity rules (see research/ekran-paylasimi.md, section 6):
 // - frames are drawn into a fixed-size canvas, so the encoder never sees a size change;
-// - a frame is re-sent at least every 100 ms, so the stream never goes quiet;
+// - a frame is re-sent at least every repeatAfterMs, so the stream never goes quiet;
 // - when the socket backs up, nothing is encoded until it drains; nothing already encoded is dropped,
 //   so no keyframe is needed to resume (keyframes are 10-20x larger and would clog it again);
 // - audio and video timestamps come from one clock (performance.now() since start).
 
 /* global TsMuxer */
 
-const LIVE_DEFAULTS = { width: 1280, height: 720, fps: 30, videoBitrate: 3_000_000, minBitrate: 800_000, audioBitrate: 128_000, gop: 60 };
+// Every tuning value of live sharing, in one place. The test page can override any of them.
+const LIVE_DEFAULTS = {
+  // picture
+  width: 1280, height: 720,      // fixed output size; the tab is letterboxed into it
+  fps: 30,
+  videoCodec: 'avc1.4D4028',     // H.264 Main profile, level 4.0: every TV decoder plays it
+  audioRateDefault: 48000,       // used when the tab does not report its sample rate
+  frameSlackMs: 3,               // a new tab frame is encoded if at least 1000/fps minus this has passed
+  repeatAfterMs: 100,            // a still tab: the last picture is sent again after this long
+  timerMs: 50,                   // how often the repeat and silence checks run
+  gop: 60,                       // a keyframe every this many frames (2 s), for a player joining mid-stream
+  encoderQueueMax: 2,            // more frames than this waiting in the encoder: skip the new one
+  // bit rate
+  videoBitrate: 3_000_000,       // start and ceiling
+  minBitrate: 800_000,           // floor when the Wi-Fi is slow
+  audioBitrate: 128_000,
+  queueHighMs: 250,              // queue to the TV longer than this: stop encoding, lower the rate
+  queueLowMs: 60,                // ... until it is shorter than this
+  rateDown: 0.7,                 // rate x this on each congestion
+  rateUp: 1.25,                  // rate x this after each calm period ...
+  calmMs: 5000,                  // ... of this long
+  ackTimeoutMs: 1000,            // no acknowledgement from the helper for this long: count only our own queue
+  // sound
+  audioResyncUs: 200_000,        // tab audio this far off our running timestamp: restart the count from it
+  silenceAfterMs: 300,           // no tab audio for this long: fill the gap with silence (Kodi buffers on gaps)
+  silenceMinUs: 50_000,          // smallest gap worth filling
+  // connection
+  socketTimeoutMs: 3000,         // one try to open the WebSocket
+  statusMs: 1000                 // how often the popup is told fps, rate and queue
+};
 
 class LiveSender {
   constructor(stream, wsUrl, opts = {}, onStatus = () => {}) {
@@ -35,7 +64,7 @@ class LiveSender {
   async start() {
     const o = this.o;
     const video = {
-      codec: 'avc1.4D4028', width: o.width, height: o.height, bitrate: o.videoBitrate, framerate: o.fps,
+      codec: o.videoCodec, width: o.width, height: o.height, bitrate: o.videoBitrate, framerate: o.fps,
       latencyMode: 'realtime', bitrateMode: 'constant', hardwareAcceleration: 'prefer-hardware', avc: { format: 'annexb' }
     };
     if (!(await VideoEncoder.isConfigSupported(video)).supported) {
@@ -47,7 +76,7 @@ class LiveSender {
     await new Promise((ok, fail) => {
       this.ws.onopen = ok;
       this.ws.onerror = () => fail(new Error('socket'));
-      setTimeout(() => fail(new Error('socket timeout')), 3000);
+      setTimeout(() => fail(new Error('socket timeout')), o.socketTimeoutMs);
     });
     this.ws.onmessage = e => this.fromHelper(e.data);
     this.ws.onclose = () => this.stop('closed');
@@ -70,13 +99,13 @@ class LiveSender {
     vt.addEventListener('ended', () => this.stop('ended'));
     this.readVideo(new MediaStreamTrackProcessor({ track: vt }).readable.getReader());
     this.keepAlive = setInterval(() => {
-      if (performance.now() - this.lastEncode > 100) this.encodeCanvas();
+      if (performance.now() - this.lastEncode > o.repeatAfterMs) this.encodeCanvas();
       this.fillSilence();
-    }, 50);
+    }, o.timerMs);
 
     if (at) {
       const s = at.getSettings();
-      this.audioRate = s.sampleRate || 48000;
+      this.audioRate = s.sampleRate || this.o.audioRateDefault;
       this.audioChannels = Math.min(2, s.channelCount || 2);
       this.aenc = new AudioEncoder({
         output: (chunk) => this.audioOut(chunk),
@@ -86,7 +115,7 @@ class LiveSender {
       this.lastAudioAt = performance.now();
       this.readAudio(new MediaStreamTrackProcessor({ track: at }).readable.getReader());
     }
-    this.statusTimer = setInterval(() => this.report(), 1000);
+    this.statusTimer = setInterval(() => this.report(), o.statusMs);
   }
 
   async readVideo(reader) {
@@ -95,7 +124,7 @@ class LiveSender {
       if (done) break;
       this.draw(frame);
       frame.close();
-      if (performance.now() - this.lastEncode >= 1000 / this.o.fps - 3) this.encodeCanvas();
+      if (performance.now() - this.lastEncode >= 1000 / this.o.fps - this.o.frameSlackMs) this.encodeCanvas();
     }
   }
 
@@ -114,7 +143,7 @@ class LiveSender {
     this.lastEncode = performance.now();
     if (this.checkBackpressure()) { this.stats.skipped++; return; }
     // a frame skipped before encoding leaves the stream intact: the next one refers to the last sent
-    if (this.venc.encodeQueueSize > 2) { this.stats.skipped++; return; }
+    if (this.venc.encodeQueueSize > this.o.encoderQueueMax) { this.stats.skipped++; return; }
     const frame = new VideoFrame(this.canvas, { timestamp: Math.round(this.now()) });
     const key = this.wantKey || this.frameNo % this.o.gop === 0;
     this.venc.encode(frame, { keyFrame: key });
@@ -125,8 +154,8 @@ class LiveSender {
 
   // Bytes sent but not yet at the TV: the browser's queue plus both operating systems' socket buffers.
   inFlight() {
-    // no acknowledgement for a second and nothing left here: don't wait on it forever
-    if (this.ackRx == null || performance.now() - this.ackAt > 1000) return this.ws.bufferedAmount;
+    // no acknowledgement for a while: don't wait on it forever
+    if (this.ackRx == null || performance.now() - this.ackAt > this.o.ackTimeoutMs) return this.ws.bufferedAmount;
     return Math.max(this.ws.bufferedAmount, this.stats.sentBytes - this.ackRx);
   }
 
@@ -136,19 +165,20 @@ class LiveSender {
   }
 
   // Wi-Fi can't keep up: stop encoding until the queue drains and lower the bit rate.
-  // Every 5 calm seconds the bit rate goes back up by a quarter.
+  // After each calm period the bit rate goes back up.
   checkBackpressure() {
+    const o = this.o;
     const ms = this.queueMs();
     const now = performance.now();
-    if (!this.congested && ms > 250) {
+    if (!this.congested && ms > o.queueHighMs) {
       this.congested = true;
-      this.setBitrate(this.bitrate * 0.7);
-    } else if (this.congested && ms < 60) {
+      this.setBitrate(this.bitrate * o.rateDown);
+    } else if (this.congested && ms < o.queueLowMs) {
       this.congested = false;
       this.calmSince = now;
-    } else if (!this.congested && this.calmSince && now - this.calmSince > 5000 && this.bitrate < this.o.videoBitrate) {
+    } else if (!this.congested && this.calmSince && now - this.calmSince > o.calmMs && this.bitrate < o.videoBitrate) {
       this.calmSince = now;
-      this.setBitrate(this.bitrate * 1.25);
+      this.setBitrate(this.bitrate * o.rateUp);
     }
     return this.congested;
   }
@@ -180,7 +210,7 @@ class LiveSender {
       // Our own timestamps: one clock with the video, continuous between chunks.
       const dur = data.numberOfFrames / data.sampleRate * 1e6;
       const arrived = this.now() - dur;
-      if (this.audioNext == null || Math.abs(arrived - this.audioNext) > 200_000) this.audioNext = Math.max(0, arrived);
+      if (this.audioNext == null || Math.abs(arrived - this.audioNext) > this.o.audioResyncUs) this.audioNext = Math.max(0, arrived);
       const copy = this.retime(data, this.audioNext);
       data.close();
       this.audioNext += dur;
@@ -190,14 +220,15 @@ class LiveSender {
   }
 
   // Kodi treats a gap in the audio as a stall and starts buffering (VideoPlayer, realtime streams),
-  // so when the tab has sent no sound at all for 300 ms the gap is filled with silence.
+  // so when the tab has sent no sound at all for silenceAfterMs the gap is filled with silence.
   // Not sooner: tab audio normally arrives some 100 ms late, and filling that would push the sound back.
   fillSilence() {
+    const o = this.o;
     if (this.stopped || this.congested || !this.aenc || this.aenc.state !== 'configured') return;
-    if (performance.now() - this.lastAudioAt < 300) return;
-    if (this.audioNext == null) this.audioNext = Math.max(0, this.now() - 300_000);
+    if (performance.now() - this.lastAudioAt < o.silenceAfterMs) return;
+    if (this.audioNext == null) this.audioNext = Math.max(0, this.now() - o.silenceAfterMs * 1000);
     const gap = this.now() - this.audioNext;
-    if (gap < 50_000) return;
+    if (gap < o.silenceMinUs) return;
     const n = Math.round(gap / 1e6 * this.audioRate);
     const silence = new AudioData({
       format: 'f32-planar', sampleRate: this.audioRate, numberOfFrames: n, numberOfChannels: this.audioChannels,

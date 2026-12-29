@@ -8,10 +8,13 @@ function status(s) {
   chrome.runtime.sendMessage({ type: 'live-status', status: s }).catch(() => {});
 }
 
+const CONNECT_TRIES = 6;       // the helper opens its listener only after Kodi hands it the start notice
+const CONNECT_RETRY_MS = 500;
+const CAPTURE_MAX = { maxWidth: 1920, maxHeight: 1080, maxFrameRate: 30 }; // what Chrome captures; sender scales it
+
 async function connect(stream, wsUrl, opts) {
-  // The helper opens its listener when Kodi passes it the start notification: allow it a moment.
   let last;
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < CONNECT_TRIES; i++) {
     const s = new LiveSender(stream, wsUrl, opts, status);
     try {
       await s.start();
@@ -19,7 +22,7 @@ async function connect(stream, wsUrl, opts) {
     } catch (e) {
       last = e;
       if (e.message !== 'socket' && e.message !== 'socket timeout') throw e;
-      await new Promise(r => setTimeout(r, 500));
+      await new Promise(r => setTimeout(r, CONNECT_RETRY_MS));
     }
   }
   throw last;
@@ -33,7 +36,7 @@ chrome.runtime.onMessage.addListener((msg, sender_, reply) => {
       const constraint = { mandatory: { chromeMediaSource: 'tab', chromeMediaSourceId: msg.streamId } };
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: constraint,
-        video: { mandatory: { ...constraint.mandatory, maxWidth: 1920, maxHeight: 1080, maxFrameRate: 30 } }
+        video: { mandatory: { ...constraint.mandatory, ...CAPTURE_MAX } }
       });
       // Capturing mutes the tab on the PC; play it here too only if asked.
       if (msg.playLocal) {
