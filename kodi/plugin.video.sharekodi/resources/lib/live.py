@@ -68,6 +68,7 @@ class Output(object):
         self.port = port
         self.lock = threading.Lock()
         self.clients = []
+        self.requests = []   # first lines of Kodi's requests, for the popup (HTTP mode)
         if mode == 'udp':
             self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 4 * 1024 * 1024)
@@ -89,8 +90,14 @@ class Output(object):
                 return
             try:
                 c.settimeout(5)
-                c.recv(4096)  # the request; any path gets the stream
+                req = c.recv(4096)  # the request; any path gets the stream
+                line = req.split(b'\r\n', 1)[0].decode('latin-1')[:60]
+                self.requests = (self.requests + [line])[-4:]
+                log('kodi request: %s' % line)
                 c.sendall(b'HTTP/1.0 200 OK\r\nContent-Type: video/mp2t\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n')
+                if line.startswith('HEAD'):
+                    c.close()
+                    continue
                 c.settimeout(None)
                 c.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             except OSError:
@@ -199,7 +206,6 @@ class LiveSession(object):
                        'Sec-WebSocket-Accept: %s\r\n\r\n' % accept).encode())
             c.settimeout(None)
             c.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-            c.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 2 * 1024 * 1024)
             return True
         except (OSError, IndexError, ValueError):
             return False
@@ -216,7 +222,7 @@ class LiveSession(object):
     def serve(self, c):
         started = False
         self.out.on_client = lambda: self.send_text({'kf': True})
-        last_status = time.time()
+        last_status = last_ack = time.time()
         while not self.closed:
             b1, b2 = read_exact(c, 2)
             op = b1 & 0x0F
@@ -246,10 +252,18 @@ class LiveSession(object):
                 if self.play:
                     threading.Thread(target=self.start_player, daemon=True).start()
             now = time.time()
+            if now - last_ack >= 0.1:
+                # how much has really arrived: the browser measures the queue end to end from this
+                last_ack = now
+                self.send_text({'rx': self.received})
             if now - last_status >= 1.0:
                 last_status = now
                 state = self.player_state() if self.player_state else {}
                 state['rx'] = self.received
+                state['mode'] = self.mode
+                if self.mode == 'http':
+                    state['req'] = list(self.out.requests)
+                    state['clients'] = len(self.out.clients)
                 self.send_text({'status': state})
 
     def start_player(self):
