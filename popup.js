@@ -265,7 +265,7 @@ async function wireLive() {
   $('liveMode').value = liveMode;
   $('liveLocal').checked = liveLocal;
   $('liveBtn').onclick = liveToggle;
-  $('liveTimer').onclick = () => chrome.tabs.create({ url: 'https://mrskygodz.github.io/ShareKodi/sayac.html' });
+  $('liveTimer').onclick = () => chrome.tabs.create({ url: chrome.runtime.getURL('live/sayac.html') });
   refreshLive();
   setInterval(refreshLive, 1000);
 }
