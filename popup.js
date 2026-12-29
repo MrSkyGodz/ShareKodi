@@ -253,8 +253,9 @@ async function refreshLive() {
   else if (l.state === 'connecting') text = t('live_connecting');
   else if (l.state === 'live' && l.status) {
     const s = l.status;
-    const tv = s.helper ? t(s.helper.playing ? 'live_tv_playing' : 'live_tv_waiting') : t('live_tv_waiting');
-    text = t('live_stats', { fps: s.fps, mbps: (s.kbps / 1000).toFixed(1) }) + ' · ' + tv + (s.skipped ? ' · ' + t('live_skipped', { n: s.skipped }) : '');
+    let tv = s.helper ? t(s.helper.playing ? 'live_tv_playing' : 'live_tv_waiting') : t('live_tv_waiting');
+    if (s.helper && s.helper.mode === 'http') tv += ' · ' + t('live_http', { n: s.helper.clients || 0, req: (s.helper.req || []).join(', ') || '—' });
+    text = t('live_stats', { fps: s.fps, mbps: (s.kbps / 1000).toFixed(1) }) + ' · ' + t('live_queue', { ms: s.queueMs ?? 0 }) + ' · ' + tv + (s.skipped ? ' · ' + t('live_skipped', { n: s.skipped }) : '');
   } else if (l.error) text = l.error;
   info.textContent = text;
   info.hidden = !text;

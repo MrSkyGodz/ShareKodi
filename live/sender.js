@@ -10,7 +10,7 @@
 
 /* global TsMuxer */
 
-const LIVE_DEFAULTS = { width: 1280, height: 720, fps: 30, videoBitrate: 4_000_000, audioBitrate: 128_000, gop: 60 };
+const LIVE_DEFAULTS = { width: 1280, height: 720, fps: 30, videoBitrate: 3_000_000, minBitrate: 800_000, audioBitrate: 128_000, gop: 60 };
 
 class LiveSender {
   constructor(stream, wsUrl, opts = {}, onStatus = () => {}) {
@@ -25,7 +25,9 @@ class LiveSender {
     this.frameNo = 0;
     this.lastEncode = 0;
     this.stats = { sentBytes: 0, frames: 0, keyframes: 0, skipped: 0, audioFrames: 0, helper: null };
-    this.lastFrame = null;
+    this.ackRx = null;       // bytes the helper says it has received
+    this.bitrate = this.o.videoBitrate;
+    this.calmSince = 0;
   }
 
   now() { return (performance.now() - this.t0) * 1000; } // microseconds since start
@@ -60,6 +62,7 @@ class LiveSender {
       output: (chunk) => this.videoOut(chunk),
       error: e => this.stop('video encoder: ' + e.message)
     });
+    this.videoConfig = video;
     this.venc.configure(video);
 
     const [vt] = this.stream.getVideoTracks();
@@ -117,12 +120,41 @@ class LiveSender {
     this.frameNo++;
   }
 
-  // Socket backed up (Wi-Fi stall): stop encoding until it drains, then restart with a keyframe.
+  // Bytes sent but not yet at the TV: the browser's queue plus both operating systems' socket buffers.
+  inFlight() {
+    return this.ackRx == null ? this.ws.bufferedAmount : Math.max(this.ws.bufferedAmount, this.stats.sentBytes - this.ackRx);
+  }
+
+  // Queue in milliseconds at the current bit rate.
+  queueMs() {
+    return Math.round(this.inFlight() * 8 / (this.bitrate + this.o.audioBitrate) * 1000);
+  }
+
+  // Wi-Fi can't keep up: stop encoding until the queue drains, lower the bit rate, restart with a keyframe.
+  // Whole pictures are skipped, never parts of one. After 10 calm seconds the bit rate creeps back up.
   checkBackpressure() {
-    const queued = this.ws.bufferedAmount;
-    if (!this.congested && queued > (this.o.videoBitrate / 8) * 0.5) this.congested = true;   // > 0.5 s of data
-    if (this.congested && queued < (this.o.videoBitrate / 8) * 0.1) { this.congested = false; this.wantKey = true; }
+    const ms = this.queueMs();
+    const now = performance.now();
+    if (!this.congested && ms > 250) {
+      this.congested = true;
+      this.setBitrate(this.bitrate * 0.7);
+    } else if (this.congested && ms < 60) {
+      this.congested = false;
+      this.wantKey = true;
+      this.calmSince = now;
+    } else if (!this.congested && this.calmSince && now - this.calmSince > 10000 && this.bitrate < this.o.videoBitrate) {
+      this.calmSince = now;
+      this.setBitrate(this.bitrate * 1.15);
+    }
     return this.congested;
+  }
+
+  setBitrate(b) {
+    b = Math.round(Math.max(this.o.minBitrate, Math.min(this.o.videoBitrate, b)));
+    if (b === this.bitrate) return;
+    this.bitrate = b;
+    try { this.venc.configure({ ...this.videoConfig, bitrate: b }); } catch { /* keep the old rate */ }
+    this.wantKey = true;
   }
 
   videoOut(chunk) {
@@ -181,6 +213,7 @@ class LiveSender {
     if (typeof data !== 'string') return;
     let m;
     try { m = JSON.parse(data); } catch { return; }
+    if (typeof m.rx === 'number') this.ackRx = m.rx;
     if (m.kf) this.wantKey = true;              // the TV started playing: give it a picture now
     if (m.status) this.stats.helper = m.status; // bytes received, player state
   }
@@ -191,7 +224,7 @@ class LiveSender {
     this.prevBytes = s.sentBytes;
     const fps = s.frames - (this.prevFrames || 0);
     this.prevFrames = s.frames;
-    this.onStatus({ state: 'live', kbps, fps, keyframes: s.keyframes, skipped: s.skipped, queued: this.ws.bufferedAmount, audio: !!this.aenc, helper: s.helper });
+    this.onStatus({ state: 'live', kbps, fps, keyframes: s.keyframes, skipped: s.skipped, queueMs: this.queueMs(), target: this.bitrate, audio: !!this.aenc, helper: s.helper });
   }
 
   stop(reason = 'stopped') {
