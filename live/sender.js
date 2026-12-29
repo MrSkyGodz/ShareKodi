@@ -47,7 +47,7 @@ class LiveSender {
     await new Promise((ok, fail) => {
       this.ws.onopen = ok;
       this.ws.onerror = () => fail(new Error('socket'));
-      setTimeout(() => fail(new Error('socket timeout')), 8000);
+      setTimeout(() => fail(new Error('socket timeout')), 3000);
     });
     this.ws.onmessage = e => this.fromHelper(e.data);
     this.ws.onclose = () => this.stop('closed');
