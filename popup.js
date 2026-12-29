@@ -221,6 +221,7 @@ async function liveToggle() {
   }
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!tab) return;
+  if (!chrome.tabCapture) { setStatus(t('live_err_reload'), 'error'); return; }
   let streamId;
   try {
     streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: tab.id });
