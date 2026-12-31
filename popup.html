@@ -22,6 +22,16 @@
 
   <!-- Videos -->
   <section id="paneVideos" role="tabpanel" aria-labelledby="tabVideos" class="pane videos">
+    <div class="live" id="live">
+      <button id="liveBtn" class="live-btn">
+        <svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+        <span id="liveLabel" data-i18n="live_start"></span>
+      </button>
+      <p id="liveInfo" class="live-info" hidden></p>
+      <div class="live-extra">
+        <button class="link" id="liveTimer" data-i18n="live_timer"></button>
+      </div>
+    </div>
     <p id="helper" class="banner" hidden></p>
     <button id="sendPage" class="primary wide" hidden data-i18n="send_youtube"></button>
     <ul id="list" class="media"></ul>

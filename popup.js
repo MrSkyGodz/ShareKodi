@@ -211,6 +211,63 @@ async function loadVideos(tab) {
   renderVideos();
 }
 
+// ---------------------------------------------------------------- live tab sharing
+
+async function liveToggle() {
+  $('liveBtn').disabled = true;  // a double click must not start two sessions
+  try { await liveToggleNow(); } finally { $('liveBtn').disabled = false; }
+}
+
+async function liveToggleNow() {
+  const r = await msg({ type: 'liveState' });
+  if (r.ok && (r.result.state === 'live' || r.result.state === 'connecting')) {
+    await msg({ type: 'liveStop' });
+    return refreshLive();
+  }
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!tab) return;
+  if (!chrome.tabCapture) { setStatus(t('live_err_reload'), 'error'); return; }
+  let streamId;
+  try {
+    streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: tab.id });
+  } catch (e) {
+    setStatus(t('live_err_capture') + ' ' + e.message, 'error');
+    return;
+  }
+  setStatus(t('live_connecting'));
+  const res = await msg({ type: 'liveStart', tabId: tab.id, streamId });
+  if (res.ok) setStatus('');
+  else setStatus(res.error, 'error');
+  refreshLive();
+}
+
+async function refreshLive() {
+  const r = await msg({ type: 'liveState' });
+  const l = r.ok ? r.result : { state: 'off' };
+  const on = l.state === 'live' || l.state === 'connecting';
+  $('liveBtn').classList.toggle('on', on);
+  $('liveLabel').textContent = t(on ? 'live_stop' : 'live_start');
+  const info = $('liveInfo');
+  info.classList.toggle('err', !on && !!l.error);
+  let text = '';
+  if (on && l.tabId !== currentTabId) text = t('live_other_tab');
+  else if (l.state === 'connecting') text = t('live_connecting');
+  else if (l.state === 'live' && l.status) {
+    const s = l.status;
+    const tv = t(s.tv && s.tv.playing ? 'live_tv_playing' : 'live_tv_waiting');
+    text = t('live_stats', { fps: s.fps, mbps: (s.kbps / 1000).toFixed(1) }) + ' · ' + tv + (s.skipped ? ' · ' + t('live_skipped', { n: s.skipped }) : '');
+  } else if (l.error) text = l.error;
+  info.textContent = text;
+  info.hidden = !text;
+}
+
+async function wireLive() {
+  $('liveBtn').onclick = liveToggle;
+  $('liveTimer').onclick = () => chrome.tabs.create({ url: chrome.runtime.getURL('live/sayac.html') });
+  refreshLive();
+  setInterval(refreshLive, 1000);
+}
+
 // ---------------------------------------------------------------- history
 
 function hhmm(ms) {
@@ -666,6 +723,7 @@ async function init() {
   $('tabVideos').onclick = () => showTab('videos');
   $('tabRemote').onclick = () => showTab('remote');
   $('tabHistory').onclick = () => showTab('history');
+  wireLive();
   wireRemote();
 
   const [{ host }, { popupTab }] = await Promise.all([
