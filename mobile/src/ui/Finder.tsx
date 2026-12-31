@@ -28,7 +28,14 @@ const BRIDGE = `
   if (window.__skBridge) return;
   window.__skBridge = true;
   try { window.open = function () { return null; }; } catch (e) {}
-  function post(o) { try { window.ReactNativeWebView.postMessage(JSON.stringify(o)); } catch (e) {} }
+  // iOS defines window.ReactNativeWebView in the main frame only; its handler under it works in every frame.
+  function post(o) {
+    var s = JSON.stringify(o);
+    try {
+      if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(s);
+      else window.webkit.messageHandlers.ReactNativeWebView.postMessage(s);
+    } catch (e) {}
+  }
   window.addEventListener('sharekodi:found', function (e) {
     if (typeof e.detail !== 'string') return;
     var it; try { it = JSON.parse(e.detail); } catch (x) { return; }

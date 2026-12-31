@@ -102,12 +102,19 @@ export function autoPick(list: Found[], helper: boolean, now: number): Found | n
   return now - first >= FILE_WAIT_MS && now - last >= QUIET_MS ? best : null;
 }
 
+// hook.js notes a playlist's resolution as "res=1920x1080": shown as "1080p", as in the extension's list.
+function quality(f: Found): string {
+  const h = /(?:^|;)res=\d+x(\d+)/.exec(f.note)?.[1];
+  return h ? `${h}p` : '';
+}
+
 export function describe(f: Found): string {
-  if (f.url.startsWith('blob:')) return 'Bellekteki liste';
+  const q = quality(f);
+  if (f.url.startsWith('blob:')) return ['Bellekteki liste', q].filter(Boolean).join(' · ');
   try {
     const u = new URL(f.url);
     const name = decodeURIComponent(u.pathname.split('/').filter(Boolean).pop() || '');
-    return `${u.host}${name ? ' · ' + name : ''}`;
+    return [u.host, name, q].filter(Boolean).join(' · ');
   } catch {
     return f.url;
   }
