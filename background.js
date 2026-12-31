@@ -734,12 +734,12 @@ function setupAllowed(method, p) {
   }
 }
 
-// ---------- live tab sharing (prototype) ----------
+// ---------- live tab sharing ----------
 // The popup gets a tab capture stream id on the user's click; the offscreen document captures,
 // encodes and streams it to the helper on the TV over a WebSocket opened for this session only.
 
 const LIVE_PORT = 47801;
-const LIVE_MIN_HELPER = '1.3.0';
+const LIVE_MIN_HELPER = '1.3.5';  // 1.3.5 keeps Chrome's continuation frames (large keyframes)
 let live = { state: 'off' }; // { state, tabId, status, error }
 
 function liveToken() {
@@ -768,7 +768,7 @@ function setLive(next) {
   }
 }
 
-async function liveStart(tabId, streamId, playLocal) {
+async function liveStart(tabId, streamId) {
   const helper = await helperStatus();
   if (!helper.enabled || !versionAtLeast(helper.version, LIVE_MIN_HELPER)) {
     throw new Error(t('live_need_helper', { v: LIVE_MIN_HELPER }));
@@ -780,7 +780,7 @@ async function liveStart(tabId, streamId, playLocal) {
   await kodiRpc('JSONRPC.NotifyAll', { sender: 'sharekodi', message: 'live-start', data: { token, port: LIVE_PORT } });
   await ensureOffscreen();
   const res = await chrome.runtime.sendMessage({
-    target: 'offscreen', type: 'live-start', streamId, playLocal: !!playLocal,
+    target: 'offscreen', type: 'live-start', streamId,
     wsUrl: `ws://${host}:${LIVE_PORT}/live?t=${token}`
   });
   if (!res?.ok) {
@@ -857,7 +857,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         await chrome.storage.local.set({ history: [] });
         return true;
       }
-      case 'liveStart': return liveStart(msg.tabId, msg.streamId, msg.playLocal);
+      case 'liveStart': return liveStart(msg.tabId, msg.streamId);
       case 'liveStop': return liveStop();
       case 'liveState': return live;
       case 'live-status': {

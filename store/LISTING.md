@@ -24,6 +24,10 @@ Send videos to Kodi
 • HLS and DASH streams are preferred over plain files; YouTube links open in Kodi's YouTube add-on.
 • Subtitles found on the page go to Kodi together with the video (needs the free ShareKodi Helper add-on in Kodi; the settings page walks you through installing it).
 
+Show a tab on the TV
+• One click shows the current tab on Kodi, with its sound: for pages whose video can't be sent on its own.
+• Needs the free ShareKodi Helper add-on (1.3.5 or newer) in Kodi. The picture arrives with a short delay, so it suits watching, not games.
+
 Kodi remote
 • Play/pause, seek, stop, volume, arrow keys and OK, Back, Home, Menu, Info.
 • Pick the subtitle and audio track from a list.
@@ -49,6 +53,10 @@ Videoyu Kodi'ye gönder
 • Videoya ya da sayfaya sağ tıklayıp "Kodi'ye gönder"i seç ya da ShareKodi penceresindeki listeden birini seç.
 • HLS ve DASH akışlarını düz dosyalara tercih eder; YouTube bağlantıları Kodi'nin YouTube eklentisinde açılır.
 • Sayfada bulunan altyazılar videoyla birlikte Kodi'ye gider (Kodi'de ücretsiz ShareKodi Helper eklentisi gerekir; ayarlar sayfası kurulumu adım adım gösterir).
+
+Sekmeyi TV'de göster
+• Tek tıkla açık sekmeyi sesiyle birlikte Kodi'de gösterir: videosu tek başına gönderilemeyen sayfalar için.
+• Kodi'de ücretsiz ShareKodi Helper eklentisi (1.3.5 ya da yenisi) gerekir. Görüntü kısa bir gecikmeyle gelir; oyun için değil, izlemek için uygundur.
 
 Kodi kumandası
 • Oynat/duraklat, sar, durdur, ses, yön tuşları ve Tamam, Geri, Ana menü, Menü, Bilgi.
@@ -77,6 +85,8 @@ Send the video playing on the current web page to the user's own Kodi media cent
 - **webRequest:** Sees which video and subtitle files a page loads (including inside embedded players), and the Referer the browser sends with them, so the right file can be passed to Kodi. Requests are only observed, never blocked or changed.
 - **notifications:** Tells the user whether a video started on Kodi or why it failed, when sending from the right-click menu or a keyboard shortcut.
 - **cookies:** Only when the user turns on "send session cookies" in settings (off by default): passes the site's cookies to Kodi so it can play videos from sites that need a login.
+- **tabCapture:** When the user presses "Show this tab on TV", captures that tab's picture and sound so it can be shown on the user's Kodi. Only the tab the user chose, only until they stop.
+- **offscreen:** Keeps the captured tab's encoder and the connection to the user's Kodi running while sharing (the background service worker may be stopped by the browser). Used only during sharing.
 - **clipboardRead:** The paste button in the remote reads the clipboard only when pressed, to put a link or text into the box.
 - **Host permission (<all_urls>):** Videos can be on any site, and embedded players come from other domains, so the extension needs to see media requests and page content on every site. It also needs to reach the user's Kodi, whose address on the local network is entered by the user.
 - **Remote code:** No. All code is in the package.

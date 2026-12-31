@@ -29,7 +29,7 @@ Port alanındaki port taranır (varsayılan 8080). Ağın listede yoksa ilk üç
 
 ### Kumanda
 
-Eklenti simgesine tıklayınca açılan pencerede iki sekme var: **Videolar** ve **Kumanda**. Pencere en son açık bıraktığın sekmeyle açılır.
+Eklenti simgesine tıklayınca açılan pencerede üç sekme var: **Videolar**, **Kumanda** ve **Geçmiş**. Pencere en son açık bıraktığın sekmeyle açılır.
 
 - **Şu an oynayan:** Videonun adı, süre çubuğu (tıklayınca o noktaya atlar) ve oynayan adresi kopyalama düğmesi.
 - **Yön tuşları ve OK**, köşelerde **Geri**, **Ana menü**, **Menü**, **Bilgi**.
@@ -39,6 +39,14 @@ Eklenti simgesine tıklayınca açılan pencerede iki sekme var: **Videolar** ve
 - **Klavye:** Kumanda sekmesi açıkken oklar, Enter (OK), Backspace (geri), boşluk (oynat/duraklat), + ve − (ses), `[` `]` (30 sn), M (sessiz), S (sonraki altyazı), A (sonraki ses dili), X (durdur), H (ana menü), C (menü), I (bilgi).
 
 Kumanda yalnızca bu işler için gereken Kodi komutlarını gönderebilir; başka bir komut eklentinin arka planında reddedilir.
+
+### Sekmeyi TV'de göster
+
+Videolar sekmesindeki **Bu sekmeyi TV'de göster** düğmesi açık sekmeyi sesiyle birlikte Kodi'de gösterir. Videosu tek başına gönderilemeyen sayfalar için. Kodi'de ShareKodi Helper 1.3.5 ya da yenisi gerekir.
+
+- Paylaşım sürerken sekmenin sesi bilgisayarda kapanır, TV'den gelir.
+- Görüntü kısa bir gecikmeyle gelir. **Gecikme sayacını aç** bağlantısı, bilgisayar ve TV yan yana fotoğraflanarak gecikmeyi ölçmek için bir sayaç açar.
+- Kodi'de durdurmak paylaşımı da bitirir.
 
 ### Video nasıl bulunuyor
 

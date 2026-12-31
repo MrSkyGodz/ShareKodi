@@ -229,10 +229,9 @@ async function liveToggle() {
     setStatus(t('live_err_capture') + ' ' + e.message, 'error');
     return;
   }
-  chrome.storage.local.set({ liveLocal: $('liveLocal').checked });
   $('liveBtn').disabled = true;
   setStatus(t('live_connecting'));
-  const res = await msg({ type: 'liveStart', tabId: tab.id, streamId, playLocal: $('liveLocal').checked });
+  const res = await msg({ type: 'liveStart', tabId: tab.id, streamId });
   $('liveBtn').disabled = false;
   if (res.ok) setStatus('');
   else setStatus(res.error, 'error');
@@ -260,8 +259,6 @@ async function refreshLive() {
 }
 
 async function wireLive() {
-  const { liveLocal } = await chrome.storage.local.get({ liveLocal: false });
-  $('liveLocal').checked = liveLocal;
   $('liveBtn').onclick = liveToggle;
   $('liveTimer').onclick = () => chrome.tabs.create({ url: chrome.runtime.getURL('live/sayac.html') });
   refreshLive();

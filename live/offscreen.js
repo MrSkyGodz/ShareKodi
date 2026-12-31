@@ -38,11 +38,6 @@ chrome.runtime.onMessage.addListener((msg, sender_, reply) => {
         audio: constraint,
         video: { mandatory: { ...constraint.mandatory, ...CAPTURE_MAX } }
       });
-      // Capturing mutes the tab on the PC; play it here too only if asked.
-      if (msg.playLocal) {
-        const ac = new AudioContext();
-        ac.createMediaStreamSource(stream).connect(ac.destination);
-      }
       status({ state: 'connecting' });
       sender = await connect(stream, msg.wsUrl);
     })().then(() => reply({ ok: true }), e => {
