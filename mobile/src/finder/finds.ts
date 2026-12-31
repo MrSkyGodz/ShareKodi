@@ -104,8 +104,24 @@ export function autoPick(list: Found[], helper: boolean, now: number): Found | n
   return now - first >= FILE_WAIT_MS && now - last >= QUIET_MS ? best : null;
 }
 
+// The list rows read as the extension's popup does: how it was found, and the address
+// shortened so the file name stays visible ("cdn.x.net/…/1080p.mp4").
+const HOW: Record<string, string> = { 'bellek listesi': 'bellek' };
+export const howLabel = (f: Found) => HOW[f.how] ?? f.how;
+
+export function shortUrl(url: string): string {
+  if (url.startsWith('blob:')) return 'Bellekteki liste';
+  try {
+    const u = new URL(url);
+    const parts = u.pathname.split('/').filter(Boolean);
+    return [u.host, parts.length > 1 ? '…' : '', parts.pop()].filter(Boolean).join('/');
+  } catch {
+    return url;
+  }
+}
+
 // hook.js notes a playlist's resolution as "res=1920x1080": shown as "1080p", as in the extension's list.
-function quality(f: Found): string {
+export function quality(f: Found): string {
   const h = /(?:^|;)res=\d+x(\d+)/.exec(f.note)?.[1];
   return h ? `${h}p` : '';
 }

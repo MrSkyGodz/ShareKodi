@@ -4,7 +4,7 @@ import { ActivityIndicator, BackHandler, Pressable, ScrollView, StyleSheet, Text
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
 import { HOOK_JS } from '../finder/hookSource';
-import { Found, addFound, autoPick, describe, parseFound, ranked, subtitles } from '../finder/finds';
+import { Found, addFound, autoPick, describe, howLabel, parseFound, quality, shortUrl, ranked, subtitles } from '../finder/finds';
 import { HelperStatus, helperStatus, playFound } from '../finder/play';
 import { KodiSettings } from '../kodi';
 import { c } from '../theme';
@@ -256,10 +256,17 @@ export function Finder({ s, url, onSent, onClose, showSignal, onVisible }: Props
                     accessibilityLabel={`${f.kind} ${describe(f)} Kodi'ye gönder`}
                     style={({ pressed }) => [styles.item, pressed && { backgroundColor: c.keyHi }]}
                   >
-                    <Text style={[styles.badge, f.ad && styles.badgeAd]}>{f.ad ? 'Reklam?' : f.kind}</Text>
-                    <Text style={styles.itemText} numberOfLines={1}>
-                      {describe(f)}
-                    </Text>
+                    <View style={styles.itemBody}>
+                      <View style={styles.chips}>
+                        <Text style={[styles.badge, f.ad && styles.badgeAd]}>{f.ad ? 'Reklam?' : f.kind}</Text>
+                        {quality(f) ? <Text style={styles.chip}>{quality(f)}</Text> : null}
+                        {f.referer && f.referer !== current ? <Text style={styles.chip}>iframe</Text> : null}
+                        {f.how ? <Text style={styles.chip}>{howLabel(f)}</Text> : null}
+                      </View>
+                      <Text style={styles.itemText} numberOfLines={1} ellipsizeMode="head">
+                        {shortUrl(f.url)}
+                      </Text>
+                    </View>
                     <Ionicons name="paper-plane-outline" size={20} color={c.led} />
                   </Pressable>
                 ))}
@@ -307,7 +314,10 @@ const styles = StyleSheet.create({
   item: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingHorizontal: 10, borderRadius: 10, backgroundColor: c.body, marginBottom: 6 },
   badge: { color: c.ledInk, backgroundColor: c.led, fontSize: 12, fontWeight: '700', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, overflow: 'hidden' },
   badgeAd: { backgroundColor: c.edge, color: c.ink },
-  itemText: { flex: 1, color: c.ink, fontSize: 14 },
+  itemBody: { flex: 1, gap: 4, paddingVertical: 8 },
+  chips: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
+  chip: { color: c.muted, fontSize: 12 },
+  itemText: { color: c.ink, fontSize: 14 },
   status: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 16, marginBottom: 8, padding: 12, borderRadius: 12, backgroundColor: c.key },
   statusBtn: { paddingHorizontal: 12, minHeight: 40, justifyContent: 'center', borderRadius: 10, backgroundColor: c.keyHi },
   statusBtnText: { color: c.led, fontWeight: '700' },
