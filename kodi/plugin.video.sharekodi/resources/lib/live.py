@@ -180,6 +180,7 @@ class LiveSession(object):
 
     def serve(self, c):
         last_state = 0.0
+        binary = False    # the message in progress is binary (its continuation frames carry the stream too)
         while not self.closed:
             b1, b2 = read_exact(c, 2)
             op, n = b1 & 0x0F, b2 & 0x7F
@@ -193,7 +194,11 @@ class LiveSession(object):
                 payload = unmask(payload, key)
             if op == 0x8:   # close
                 break
-            if op != 0x2:   # only binary frames carry the stream
+            if op in (0x1, 0x2):    # a new message: text or binary
+                binary = op == 0x2
+            elif op != 0x0:         # ping/pong, sent between a message's frames
+                continue
+            if not binary:          # Chrome splits large messages into a 0x2 frame and 0x0 continuations
                 continue
             for i in range(0, len(payload), UDP_CHUNK):
                 chunk = payload[i:i + UDP_CHUNK]
