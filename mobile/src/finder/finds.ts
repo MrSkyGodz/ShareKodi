@@ -125,14 +125,14 @@ export function shortUrl(url: string): string {
 // A video's picture size, read from the start of the file (or an HLS master playlist) with
 // the extension's videosize.js; asked for the way the page would, outside the page (no CORS).
 export async function readFileNote(f: Found): Promise<string> {
-  const readRange = async (start: number, end: number) => {
+  const readRange = async (start: number, end: number, from?: string) => {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 8000);
     try {
       const headers: Record<string, string> = { Range: `bytes=${start}-${end}` };
       if (f.referer) headers.Referer = f.referer;
       if (f.ua) headers['User-Agent'] = f.ua;
-      const res = await fetch(f.url, { headers, signal: ctrl.signal });
+      const res = await fetch(from ? new URL(from, f.url).href : f.url, { headers, signal: ctrl.signal }); // from: a playlist's segment
       if (!sizeReadable(res)) {
         ctrl.abort();
         return null;

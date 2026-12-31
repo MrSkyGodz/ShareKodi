@@ -83,30 +83,34 @@ let sizeQueue = Promise.resolve();
 function readFileSize(tabId, url, referer) {
   sizeQueue = sizeQueue.then(() => readFileSizeNow(tabId, url, referer)).catch(() => {});
 }
+// The session rule for the next read: this host, from the extension itself, with the Referer.
+async function setSizeReferer(target, referer) {
+  if (!/^https?:/i.test(referer || '')) return;
+  await chrome.declarativeNetRequest.updateSessionRules({
+    removeRuleIds: [SIZE_RULE],
+    addRules: [{
+      id: SIZE_RULE,
+      action: { type: 'modifyHeaders', requestHeaders: [{ header: 'Referer', operation: 'set', value: referer }] },
+      condition: { requestDomains: [new URL(target).hostname], tabIds: [chrome.tabs.TAB_ID_NONE], resourceTypes: ['xmlhttprequest'] }
+    }]
+  });
+}
 async function readFileSizeNow(tabId, url, referer) {
   const { fileSize } = await chrome.storage.sync.get({ fileSize: true });
   if (!fileSize) return;
-  const readRange = async (start, end) => {
+  const readRange = async (start, end, from) => {
+    const target = from ? new URL(from, url).href : url; // a playlist's segment
+    await setSizeReferer(target, referer);
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 8000);
     try {
-      const res = await fetch(url, { headers: { Range: `bytes=${start}-${end}` }, signal: ctrl.signal, credentials: 'omit' });
+      const res = await fetch(target, { headers: { Range: `bytes=${start}-${end}` }, signal: ctrl.signal, credentials: 'omit' });
       if (!sizeReadable(res)) { ctrl.abort(); return null; }
       return new Uint8Array(await res.arrayBuffer());
     } catch { return null; } finally { clearTimeout(timer); }
   };
   let size = null;
   try {
-    if (/^https?:/i.test(referer || '')) {
-      await chrome.declarativeNetRequest.updateSessionRules({
-        removeRuleIds: [SIZE_RULE],
-        addRules: [{
-          id: SIZE_RULE,
-          action: { type: 'modifyHeaders', requestHeaders: [{ header: 'Referer', operation: 'set', value: referer }] },
-          condition: { requestDomains: [new URL(url).hostname], tabIds: [chrome.tabs.TAB_ID_NONE], resourceTypes: ['xmlhttprequest'] }
-        }]
-      });
-    }
     size = await videoSize(readRange);
   } finally {
     await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [SIZE_RULE] }).catch(() => {});
