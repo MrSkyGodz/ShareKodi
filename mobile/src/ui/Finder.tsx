@@ -38,8 +38,17 @@ const BRIDGE = `
     document.querySelectorAll('video, audio').forEach(function (v) { try { v.pause(); } catch (e) {} });
     for (var i = 0; i < window.frames.length; i++) { try { window.frames[i].postMessage('__skPause', '*'); } catch (e) {} }
   }
+  // Shown: every frame stops keeping its players going (each frame has its own flag).
+  function showAll() {
+    window.__skHidden = false;
+    for (var i = 0; i < window.frames.length; i++) { try { window.frames[i].postMessage('__skShow', '*'); } catch (e) {} }
+  }
   window.__skPause = pauseAll;
-  window.addEventListener('message', function (e) { if (e.data === '__skPause') pauseAll(); });
+  window.__skShow = showAll;
+  window.addEventListener('message', function (e) {
+    if (e.data === '__skPause') pauseAll();
+    else if (e.data === '__skShow') showAll();
+  });
   window.addEventListener('sharekodi:found', function (e) {
     if (typeof e.detail !== 'string') return;
     var it; try { it = JSON.parse(e.detail); } catch (x) { return; }
@@ -124,7 +133,7 @@ export function Finder({ s, url, onSent, onHide, showSignal, onVisible, open }: 
   };
 
   const show = () => {
-    web.current?.injectJavaScript('window.__skHidden = false; true;');
+    web.current?.injectJavaScript('window.__skShow ? window.__skShow() : (window.__skHidden = false); true;');
     setPhase('visible');
     onVisible();
   };
@@ -254,7 +263,7 @@ export function Finder({ s, url, onSent, onHide, showSignal, onVisible, open }: 
           }}
           onLoadEnd={() => {
             loaded.current = true;
-            if (phase === 'visible') web.current?.injectJavaScript('window.__skHidden = false; true;');
+            if (phase === 'visible') web.current?.injectJavaScript('window.__skShow ? window.__skShow() : (window.__skHidden = false); true;');
           }}
           onNavigationStateChange={n => {
             setCanGoBack(n.canGoBack);
