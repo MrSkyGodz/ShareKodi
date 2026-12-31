@@ -1,5 +1,7 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { KodiSettings, remote } from '../kodi';
+import { Ionicons } from '@expo/vector-icons';
+import { useState } from 'react';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KodiSettings, remote, sendText } from '../kodi';
 import { usePref } from '../prefs';
 import { c } from '../theme';
 import { DPad } from './DPad';
@@ -20,6 +22,14 @@ export function RemoteTab({ run }: { run: (fn: (s: KodiSettings) => Promise<unkn
   const [mode, setMode] = usePref<Mode>('remoteMode', 'pad');
   const onMove = (d: Dir) => run(MOVE[d]);
   const onSelect = () => run(remote.select);
+  const [text, setText] = useState('');
+  const type = () => {
+    const t = text.trim();
+    if (!t) return;
+    tick();
+    run(k => sendText(k, t));
+    setText('');
+  };
 
   return (
     <View style={styles.wrap}>
@@ -55,6 +65,24 @@ export function RemoteTab({ run }: { run: (fn: (s: KodiSettings) => Promise<unkn
         <Key icon="volume-low" label="Sesi kıs" onPress={() => run(remote.volDown)} />
         <Key icon="volume-high" label="Sesi aç" onPress={() => run(remote.volUp)} />
       </View>
+
+      {/* Kodi's search or keyboard box: type here instead of letter by letter */}
+      <View style={styles.type}>
+        <TextInput
+          value={text}
+          onChangeText={setText}
+          onSubmitEditing={type}
+          placeholder="Kodi'ye yazı gönder (arama, klavye)"
+          placeholderTextColor={c.muted}
+          returnKeyType="send"
+          autoCorrect={false}
+          accessibilityLabel="Kodi'ye gönderilecek yazı"
+          style={styles.typeInput}
+        />
+        <Pressable onPress={type} accessibilityRole="button" accessibilityLabel="Yazıyı gönder" style={styles.typeBtn}>
+          <Ionicons name="send" size={20} color={c.led} />
+        </Pressable>
+      </View>
     </View>
   );
 }
@@ -67,4 +95,7 @@ const styles = StyleSheet.create({
   segText: { color: c.muted, fontSize: 15, fontWeight: '600' },
   segTextOn: { color: c.ink },
   keys: { flexDirection: 'row', justifyContent: 'space-between' },
+  type: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: c.key, borderRadius: 12, paddingLeft: 14 },
+  typeInput: { flex: 1, minHeight: 48, color: c.ink, fontSize: 16 },
+  typeBtn: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
 });

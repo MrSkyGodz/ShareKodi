@@ -7,6 +7,8 @@ import { c } from '../theme';
 import { Button, Card, Label, NONE, Note, NoteText, ui } from './common';
 import { tick } from './feedback';
 import { HelperCard } from './HelperCard';
+import { LANG_KEYS, langName } from './lang';
+import { Picker } from './Picker';
 
 type Form = { host: string; port: string; user: string; pass: string };
 
@@ -28,14 +30,15 @@ export function SettingsScreen({
   const [scanning, setScanning] = useState(false);
   const [step, setStep] = useState('');
   const stop = useRef(false);
+  const [langMenu, setLangMenu] = useState<'audio' | 'sub' | null>(null);
   const passRef = useRef<React.ComponentRef<typeof TextInput>>(null);
 
   const parsed = (f: Form = form): KodiSettings => ({
+    ...s, // the preferences saved with the connection (file sizes, languages)
     host: f.host.trim().replace(/^https?:\/\//, '').replace(/[:/].*$/, ''),
     port: Number(f.port) || 8080,
     user: f.user.trim(),
     pass: f.pass,
-    fileSize: s.fileSize,
   });
 
   const test = async (f: Form = form) => {
@@ -188,6 +191,42 @@ export function SettingsScreen({
         </Text>
       </Card>
 
+      <Card>
+        <Text style={styles.cardTitle}>Ses ve altyazı dili</Text>
+        <Text style={ui.help}>{"Bir video Kodi'de açılınca bu dildeki ses ve altyazı seçilir; video o dili içermiyorsa değiştirilmez."}</Text>
+        <PrefRow label="Ses dili" value={s.audioLang ? langName(s.audioLang) : 'Değiştirme'} onPress={() => setLangMenu('audio')} />
+        <PrefRow
+          label="Altyazı dili"
+          value={s.subLang === 'off' ? 'Kapalı' : s.subLang ? langName(s.subLang) : 'Değiştirme'}
+          onPress={() => setLangMenu('sub')}
+        />
+        <View style={styles.switchRow}>
+          <Text style={[ui.help, { flex: 1 }]}>Ses zaten altyazı dilindeyse altyazıyı kapat</Text>
+          <Switch
+            value={s.subOnlyIfForeign !== false}
+            onValueChange={v => {
+              tick();
+              onPrefs({ ...s, subOnlyIfForeign: v });
+            }}
+            trackColor={{ true: c.led, false: c.edge }}
+            accessibilityLabel="Ses zaten altyazı dilindeyse altyazıyı kapat"
+          />
+        </View>
+      </Card>
+      {langMenu ? (
+        <Picker<string>
+          title={langMenu === 'audio' ? 'Ses dili' : 'Altyazı dili'}
+          value={(langMenu === 'audio' ? s.audioLang : s.subLang) || ''}
+          options={[
+            { value: '', label: 'Değiştirme (Kodi seçsin)' },
+            ...(langMenu === 'sub' ? [{ value: 'off', label: 'Kapalı' }] : []),
+            ...LANG_KEYS.map(k => ({ value: k, label: langName(k) })),
+          ]}
+          onPick={v => onPrefs(langMenu === 'audio' ? { ...s, audioLang: v } : { ...s, subLang: v })}
+          onClose={() => setLangMenu(null)}
+        />
+      ) : null}
+
       <Text style={[ui.help, { paddingHorizontal: 4 }]}>
         {'Kodi\'de: Ayarlar → Hizmetler → Kontrol → "HTTP üzerinden uzaktan kontrole izin ver". ' +
           'Tarama sırasında şifre gönderilmez.'}
@@ -196,7 +235,28 @@ export function SettingsScreen({
   );
 }
 
+function PrefRow({ label, value, onPress }: { label: string; value: string; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={() => {
+        tick();
+        onPress();
+      }}
+      accessibilityRole="button"
+      accessibilityLabel={`${label}: ${value}`}
+      style={({ pressed }) => [styles.prefRow, pressed && { backgroundColor: c.keyHi }]}
+    >
+      <Text style={styles.prefLabel}>{label}</Text>
+      <Text style={styles.prefValue}>{value}</Text>
+      <Ionicons name="chevron-forward" size={18} color={c.muted} />
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
+  prefRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, paddingHorizontal: 12, borderRadius: 10, backgroundColor: c.body },
+  prefLabel: { flex: 1, color: c.ink, fontSize: 15 },
+  prefValue: { color: c.led, fontSize: 15, fontWeight: '600' },
   page: { padding: 20, gap: 16, paddingBottom: 40 },
   cardTitle: { color: c.ink, fontSize: 17, fontWeight: '700', flex: 1 },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },

@@ -1,11 +1,17 @@
 // Kodi JSON-RPC client. Same requests as the extension's background.js (kodiRpc, openVideo).
 
+import { langPrefsApply } from './langprefs';
+
 export type KodiSettings = {
   host: string;
   port: number;
   user: string;
   pass: string;
   fileSize?: boolean; // read video files' resolution (off only when set to false)
+  // Picked once a video has opened, as in the extension: '' keeps what Kodi chose.
+  audioLang?: string; // a langprefs.ts LANGS key
+  subLang?: string; // a LANGS key, or 'off'
+  subOnlyIfForeign?: boolean; // no subtitles when the audio is already in subLang (on unless false)
 };
 
 export class KodiError extends Error {}
@@ -106,6 +112,14 @@ async function queuePosition(s: KodiSettings): Promise<number | null> {
 // rest of the queue still follows; with no queue playing it starts a new one.
 export async function openVideo(s: KodiSettings, file: string, queue = false, label = ''): Promise<void> {
   if (label) queueLabels.set(file, label);
+  await openNow(s, file, queue);
+  if (!queue && (s.audioLang || s.subLang)) {
+    const prefs = { audioLang: s.audioLang || '', subLang: s.subLang || '', subOnlyIfForeign: s.subOnlyIfForeign !== false };
+    langPrefsApply((m: string, p?: object) => kodiRpc(s, m, p), prefs).catch(() => {}); // best effort, in the background
+  }
+}
+
+async function openNow(s: KodiSettings, file: string, queue: boolean): Promise<void> {
   const isOtherPlugin = /^plugin:/i.test(file) && !/^plugin:\/\/plugin\.video\.sharekodi\//i.test(file);
   const at = await queuePosition(s).catch(() => null);
   try {
@@ -167,6 +181,15 @@ async function withPlayer(s: KodiSettings, method: string, extra: object = {}) {
   await kodiRpc(s, method, { playerid: id, ...extra });
 }
 
+// Text for the box Kodi has open (search, a keyboard dialog).
+export const sendText = (s: KodiSettings, text: string) => kodiRpc(s, 'Input.SendText', { text, done: true });
+
+export type Track = { index: number; language: string; name: string; channels?: number };
+
+export const setSubtitle = (s: KodiSettings, subtitle: number | 'off' | 'on') =>
+  withPlayer(s, 'Player.SetSubtitle', typeof subtitle === 'number' ? { subtitle, enable: true } : { subtitle });
+export const setAudio = (s: KodiSettings, stream: number) => withPlayer(s, 'Player.SetAudioStream', { stream });
+
 export const remote = {
   up: (s: KodiSettings) => kodiRpc(s, 'Input.Up'),
   down: (s: KodiSettings) => kodiRpc(s, 'Input.Down'),
@@ -201,6 +224,10 @@ export type NowPlaying = {
   total: number; // 0 for live streams
   paused: boolean;
   art: string | null; // Kodi image URL (needs the auth header)
+  subtitles: Track[];
+  subtitle: number | null; // the subtitle shown, null when off
+  audios: Track[];
+  audio: number | null;
 } | null;
 
 export type KodiStatus = { playing: NowPlaying; volume: number; muted: boolean; next: QueueItem[] };
@@ -224,7 +251,10 @@ export async function nowPlaying(s: KodiSettings): Promise<NowPlaying> {
   if (id == null) return null;
   const [item, props] = await Promise.all([
     kodiRpc(s, 'Player.GetItem', { playerid: id, properties: ['title', 'showtitle', 'file', 'art', 'thumbnail'] }),
-    kodiRpc(s, 'Player.GetProperties', { playerid: id, properties: ['time', 'totaltime', 'speed'] }),
+    kodiRpc(s, 'Player.GetProperties', {
+      playerid: id,
+      properties: ['time', 'totaltime', 'speed', 'subtitles', 'subtitleenabled', 'currentsubtitle', 'audiostreams', 'currentaudiostream'],
+    }),
   ]);
   const it = item?.item || {};
   return {
@@ -233,6 +263,10 @@ export async function nowPlaying(s: KodiSettings): Promise<NowPlaying> {
     total: secs(props?.totaltime),
     paused: props?.speed === 0,
     art: artUrl(s, it),
+    subtitles: props?.subtitles || [],
+    subtitle: props?.subtitleenabled && props.currentsubtitle ? props.currentsubtitle.index : null,
+    audios: props?.audiostreams || [],
+    audio: props?.currentaudiostream ? props.currentaudiostream.index : null,
   };
 }
 

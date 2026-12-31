@@ -7,7 +7,7 @@
 // 3) Once Kodi plays, picks the preferred audio / subtitle language (options page).
 // 4) Relays remote-control commands from the popup (a fixed list of JSON-RPC methods).
 
-importScripts('i18n.js', 'videosize.js');
+importScripts('i18n.js', 'videosize.js', 'langprefs.js');
 const i18nReady = initI18n();
 
 const MENU_MAIN = 'sharekodi-send';
@@ -632,86 +632,18 @@ async function playOnKodi(tg, helper) {
 }
 
 // ---------- audio / subtitle language ----------
-
-// codes: what Kodi puts in stream.language (ISO 639-1/2); names: what may appear in stream.name.
-const LANGS = {
-  tr: { codes: ['tr', 'tur'], names: ['türkçe', 'turkish', 'turkce'] },
-  en: { codes: ['en', 'eng'], names: ['english', 'ingilizce'] },
-  de: { codes: ['de', 'ger', 'deu'], names: ['deutsch', 'german', 'almanca'] },
-  fr: { codes: ['fr', 'fre', 'fra'], names: ['français', 'francais', 'french', 'fransızca'] },
-  es: { codes: ['es', 'spa'], names: ['español', 'espanol', 'spanish', 'ispanyolca'] },
-  it: { codes: ['it', 'ita'], names: ['italiano', 'italian', 'italyanca'] },
-  ru: { codes: ['ru', 'rus'], names: ['русский', 'russian', 'rusça'] },
-  ar: { codes: ['ar', 'ara'], names: ['العربية', 'arabic', 'arapça'] },
-  ja: { codes: ['ja', 'jpn'], names: ['日本語', 'japanese', 'japonca'] },
-  ko: { codes: ['ko', 'kor'], names: ['한국어', 'korean', 'korece'] },
-  pt: { codes: ['pt', 'por'], names: ['português', 'portugues', 'portuguese', 'portekizce'] },
-  nl: { codes: ['nl', 'dut', 'nld'], names: ['nederlands', 'dutch', 'felemenkçe'] }
-};
-
-function matchesLang(stream, code) {
-  const l = LANGS[code];
-  if (!l || !stream) return false;
-  const lang = String(stream.language || '').toLowerCase().split(/[-_]/)[0];
-  if (l.codes.includes(lang)) return true;
-  const name = String(stream.name || '').toLocaleLowerCase('tr');
-  return l.names.some(n => name.includes(n));
-}
-
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-
-// Kodi needs a moment to open the stream before its audio / subtitle tracks are known.
-async function waitForStreams(timeoutMs = 25000) {
-  const until = Date.now() + timeoutMs;
-  while (Date.now() < until) {
-    await sleep(1000);
-    try {
-      const players = await kodiRpc('Player.GetActivePlayers');
-      const video = (players || []).find(p => p.type === 'video');
-      if (!video) continue;
-      const props = await kodiRpc('Player.GetProperties', {
-        playerid: video.playerid,
-        properties: ['audiostreams', 'subtitles', 'currentaudiostream', 'currentsubtitle']
-      });
-      if (props.audiostreams?.length) return { playerid: video.playerid, ...props };
-    } catch { /* not ready yet */ }
-  }
-  return null;
-}
+// The matching and picking are in langprefs.js, shared with the phone app.
 
 // Returns a short description of what was changed (also shown as a notification), or ''.
 async function applyLanguagePrefs() {
   const p = await chrome.storage.sync.get({ audioLang: '', subLang: '', subOnlyIfForeign: true });
-  if (!p.audioLang && !p.subLang) return '';
-  const s = await waitForStreams();
-  if (!s) return '';
-  const done = [];
-
-  let audio = s.currentaudiostream;
-  if (p.audioLang) {
-    const wanted = s.audiostreams.find(a => matchesLang(a, p.audioLang));
-    if (wanted) {
-      if (wanted.index !== s.currentaudiostream?.index) {
-        await kodiRpc('Player.SetAudioStream', { playerid: s.playerid, stream: wanted.index });
-      }
-      audio = wanted;
-      done.push(t('lang_audio', { l: t('lang_' + p.audioLang) }));
-    }
-  }
-
-  if (p.subLang === 'off' || (p.subLang && p.subOnlyIfForeign && matchesLang(audio, p.subLang))) {
-    await kodiRpc('Player.SetSubtitle', { playerid: s.playerid, subtitle: 'off' });
-    done.push(t('lang_sub_off'));
-  } else if (p.subLang) {
-    const wanted = (s.subtitles || []).find(x => matchesLang(x, p.subLang));
-    if (wanted) {
-      await kodiRpc('Player.SetSubtitle', { playerid: s.playerid, subtitle: wanted.index, enable: true });
-      done.push(t('lang_sub', { l: t('lang_' + p.subLang) }));
-    } else {
-      done.push(t('lang_sub_missing', { l: t('lang_' + p.subLang) }));
-    }
-  }
-
+  const changes = await langPrefsApply(kodiRpc, p);
+  const done = changes.map(c => ({
+    audio: () => t('lang_audio', { l: t('lang_' + c.lang) }),
+    sub: () => t('lang_sub', { l: t('lang_' + c.lang) }),
+    subOff: () => t('lang_sub_off'),
+    subMissing: () => t('lang_sub_missing', { l: t('lang_' + c.lang) })
+  })[c.what]());
   if (done.length) notify(t('notif_lang'), done.join(' · '));
   return done.join(' · ');
 }

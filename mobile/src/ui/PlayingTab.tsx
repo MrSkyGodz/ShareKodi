@@ -1,11 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { KodiSettings, KodiStatus, authHeaders, clearUpNext, playQueued, remote, removeQueued, seekTo } from '../kodi';
+import { KodiSettings, KodiStatus, authHeaders, clearUpNext, playQueued, remote, removeQueued, seekTo, setAudio, setSubtitle } from '../kodi';
 import { c } from '../theme';
 import { Button } from './common';
 import { clock, tick } from './feedback';
 import { Key } from './Key';
+import { langName, trackLabel } from './lang';
+import { Option, Picker } from './Picker';
 import { Slider } from './Slider';
 
 type Props = {
@@ -19,6 +21,7 @@ type Props = {
 export function PlayingTab({ s, status, run, goSend }: Props) {
   const p = status?.playing ?? null;
   const [artFailed, setArtFailed] = useState<string | null>(null);
+  const [menu, setMenu] = useState<'sub' | 'audio' | null>(null);
 
   if (!p) {
     return (
@@ -81,6 +84,39 @@ export function PlayingTab({ s, status, run, goSend }: Props) {
         <Key icon="play-forward" label="30 saniye ileri" size={56} onPress={() => run(remote.fwd30)} />
         <Key icon="information-circle-outline" label="Bilgi" size={48} onPress={() => run(remote.info)} />
       </View>
+
+      <View style={styles.tracks}>
+        <TrackButton
+          icon="text"
+          label={`Altyazı: ${p.subtitle == null ? 'kapalı' : nameOf(p.subtitles, p.subtitle) || 'açık'}`}
+          onPress={() => setMenu('sub')}
+        />
+        <TrackButton icon="musical-notes-outline" label={`Ses: ${nameOf(p.audios, p.audio) || '–'}`} onPress={() => setMenu('audio')} />
+      </View>
+      {menu === 'sub' ? (
+        <Picker<number | 'off' | 'on'>
+          title="Altyazı"
+          value={p.subtitle ?? 'off'}
+          options={[
+            { value: 'off', label: 'Kapalı' },
+            ...(p.subtitles.length
+              ? p.subtitles.map((t, i): Option<number> => ({ value: t.index, ...trackLabel(t, i + 1) }))
+              : // Kodi doesn't always list an external subtitle file: plain on still works
+                [{ value: 'on' as const, label: 'Açık', detail: 'Kodi altyazı listesi vermedi' }]),
+          ]}
+          onPick={v => run(k => setSubtitle(k, v))}
+          onClose={() => setMenu(null)}
+        />
+      ) : null}
+      {menu === 'audio' ? (
+        <Picker<number | null>
+          title="Ses"
+          value={p.audio}
+          options={p.audios.map((t, i) => ({ value: t.index, ...trackLabel(t, i + 1) }))}
+          onPick={v => v != null && run(k => setAudio(k, v))}
+          onClose={() => setMenu(null)}
+        />
+      ) : null}
 
       <View style={styles.volume}>
         <Pressable
@@ -163,7 +199,33 @@ export function PlayingTab({ s, status, run, goSend }: Props) {
   );
 }
 
+const nameOf = (tracks: { index: number; language: string; name: string }[], index: number | null) => {
+  const t = tracks.find(x => x.index === index);
+  return t ? langName(t.language) || t.name : '';
+};
+
+function TrackButton({ icon, label, onPress }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={() => {
+        tick();
+        onPress();
+      }}
+      accessibilityRole="button"
+      style={({ pressed }) => [styles.track, pressed && { backgroundColor: c.keyHi }]}
+    >
+      <Ionicons name={icon} size={18} color={c.muted} />
+      <Text style={styles.trackText} numberOfLines={1}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
+  tracks: { flexDirection: 'row', gap: 10 },
+  track: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 14, borderRadius: 12, backgroundColor: c.key },
+  trackText: { flex: 1, color: c.ink, fontSize: 14 },
   wrap: { flex: 1, gap: 16, padding: 20, paddingBottom: 8 },
   art: {
     width: '100%',
