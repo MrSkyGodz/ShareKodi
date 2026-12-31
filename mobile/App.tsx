@@ -88,6 +88,7 @@ export default function App() {
       }
       setSendNote({ kind: 'idle', text: 'Sayfada video aranıyor…' });
       setPageShown(false);
+      setShowSignal(0);
       setPage({ url, id: Date.now() });
       return;
     }
@@ -186,7 +187,11 @@ export default function App() {
           </View>
 
           {page && !pageShown ? (
-            <FinderStatus onShow={() => setShowSignal(n => n + 1)} onCancel={() => setPage(null)} />
+            <FinderStatus onShow={() => setShowSignal(n => n + 1)} onCancel={() => {
+                setPage(null);
+                setSendNote({ kind: 'idle', text: '' });
+              }}
+            />
           ) : null}
 
           {toast ? (

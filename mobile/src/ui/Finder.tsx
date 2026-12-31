@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
 import { HOOK_JS } from '../finder/hookSource';
@@ -76,7 +76,7 @@ const REPLAY = `
         if (!/^https?:/i.test(e.name) || SKIP.test(e.name)) return;
         if (e.transferSize > 2097152) return;
         n++;
-        fetch(e.name, { credentials: 'include' }).catch(function () {});
+        fetch(e.name).catch(function () {});
       });
     } catch (x) {}
   }
@@ -86,10 +86,13 @@ const REPLAY = `
 `;
 const INJECT = `${BRIDGE}\n${HOOK_JS}\n${REPLAY}\ntrue;`;
 
-// "www.site.com" and "player.site.com" count as one site.
+// "www.site.com" and "player.site.com" count as one site; so do "a.site.com.tr" and "site.com.tr".
+const SECOND_LEVEL = /^(com|net|org|gov|edu|gen|web|bel|biz|info|tv|av|k12|co|ac|or|ne|go)$/;
 function site(url: string) {
   try {
-    return new URL(url).hostname.split('.').slice(-2).join('.');
+    const parts = new URL(url).hostname.split('.');
+    const n = parts.length > 2 && parts[parts.length - 1].length === 2 && SECOND_LEVEL.test(parts[parts.length - 2]) ? 3 : 2;
+    return parts.slice(-n).join('.');
   } catch {
     return '';
   }
@@ -117,6 +120,8 @@ export function Finder({ s, url, onSent, onClose, showSignal, onVisible }: Props
   const [helper, setHelper] = useState<HelperStatus>({ enabled: false, version: '' });
   const started = useRef(0);
   const done = useRef(false);
+  const loaded = useRef(false); // the first page has loaded: from then on, no jumping to other sites while hidden
+  const [canGoBack, setCanGoBack] = useState(false);
 
   useEffect(() => {
     started.current = Date.now();
@@ -140,10 +145,24 @@ export function Finder({ s, url, onSent, onClose, showSignal, onVisible }: Props
   };
 
   const show = () => {
-    web.current?.injectJavaScript('window.__skHidden = false; true;');
+    // After trying the player iframe on its own, show the shared page itself: that is
+    // where the user logs in or closes an ad.
+    if (phase === 'frame') setSource({ uri: url });
+    else web.current?.injectJavaScript('window.__skHidden = false; true;');
     setPhase('visible');
     onVisible();
   };
+
+  // Android back: back in the page, then close the browser.
+  useEffect(() => {
+    if (phase !== 'visible') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (canGoBack) web.current?.goBack();
+      else onClose();
+      return true;
+    });
+    return () => sub.remove();
+  }, [phase, canGoBack, onClose]);
   const showEvent = useEffectEvent(show);
   useEffect(() => {
     if (showSignal) showEvent();
@@ -259,10 +278,15 @@ export function Finder({ s, url, onSent, onClose, showSignal, onVisible }: Props
           onShouldStartLoadWithRequest={r => {
             if (!/^(https?|about|blob|data):/i.test(r.url)) return false;
             // While hidden, an ad must not move the page to another site.
-            if (phase === 'hidden' && r.isTopFrame && site(r.url) !== site(current) && !r.url.startsWith('about:')) return false;
+            // Redirects before the first page has loaded (short links, 302s) are fine.
+            if (phase === 'hidden' && loaded.current && r.isTopFrame && site(r.url) !== site(current) && !r.url.startsWith('about:')) return false;
             return true;
           }}
+          onLoadEnd={() => {
+            loaded.current = true;
+          }}
           onNavigationStateChange={n => {
+            setCanGoBack(n.canGoBack);
             if (/^https?:/i.test(n.url)) setCurrent(n.url);
             if (n.title) setTitle(n.title.slice(0, 200));
           }}
