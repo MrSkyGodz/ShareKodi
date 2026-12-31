@@ -28,7 +28,11 @@ except ImportError:  # standalone test
 WS_GUID = b'258EAFA5-E914-47DA-95CA-C5AB0DC85B11'   # fixed by the WebSocket standard (RFC 6455)
 CONNECT_WAIT = 30.0           # seconds the listener waits for the browser, then closes
 BIND_TRIES, BIND_WAIT = 10, 0.3   # an earlier session may still be letting go of the port
-UDP_CHUNK = 7 * 188           # whole 188-byte TS packets per datagram
+UDP_CHUNK = 348 * 188         # whole 188-byte TS packets per datagram, as large as UDP allows (65424 bytes).
+                              # Only loopback, so no fragmentation. Android's ffmpeg has no reader thread, so
+                              # the kernel's receive buffer is all there is, and it charges ~2.3 KB per datagram:
+                              # 1316-byte datagrams filled it at half its size and a keyframe's tail was lost.
+                              # FFmpeg reads up to 65536 bytes per datagram (udp.c, UDP_MAX_PKT_SIZE).
 UDP_READ_TIMEOUT = 3.0        # seconds without data before Kodi's player stops by itself
                               # (without it the player waits forever on a dead stream and Kodi hangs)
 UDP_RECV_BUFFER = 8 * 1024 * 1024   # asked of Kodi's reader (Android may grant less)
