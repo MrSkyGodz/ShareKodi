@@ -2,7 +2,7 @@
 // through the ShareKodi helper add-on when it is installed (headers, subtitles, playlists
 // that exist only in memory), otherwise as Kodi's "url|Header=value" form.
 import { KodiError, KodiSettings, kodiRpc, openVideo } from '../kodi';
-import { Found } from './finds';
+import { Found, describe } from './finds';
 
 const HELPER_ID = 'plugin.video.sharekodi';
 const MAX_SUBS_SENT = 8;
@@ -64,7 +64,7 @@ function newId() {
   return id;
 }
 
-async function playViaHelper(s: KodiSettings, f: Found, subs: Found[], version: string, title: string) {
+async function playViaHelper(s: KodiSettings, f: Found, subs: Found[], version: string, title: string, queue: boolean) {
   const seen = new Set<string>();
   const subtitles = subs
     .filter(x => {
@@ -98,12 +98,13 @@ async function playViaHelper(s: KodiSettings, f: Found, subs: Found[], version: 
   } else {
     await notify('stage', data);
   }
-  await openVideo(s, `plugin://${HELPER_ID}/?id=${id}`);
+  await openVideo(s, `plugin://${HELPER_ID}/?id=${id}`, queue, title || describe(f));
 }
 
-export async function playFound(s: KodiSettings, f: Found, subs: Found[], title = '') {
+// queue: add to what Kodi plays next instead of playing now (see openVideo).
+export async function playFound(s: KodiSettings, f: Found, subs: Found[], title = '', queue = false) {
   const helper = await helperStatus(s);
-  if (helper.enabled) return playViaHelper(s, f, subs, helper.version, title);
+  if (helper.enabled) return playViaHelper(s, f, subs, helper.version, title, queue);
   if (!/^https?:\/\//i.test(f.url)) {
     throw new KodiError("Bu video yalnızca bellekte; oynatmak için Ayarlar → Kodi yardımcısı → Kur.");
   }
@@ -111,5 +112,5 @@ export async function playFound(s: KodiSettings, f: Found, subs: Found[], title 
   const tail = Object.entries(h)
     .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
     .join('&');
-  await openVideo(s, tail ? `${f.url}|${tail}` : f.url);
+  await openVideo(s, tail ? `${f.url}|${tail}` : f.url, queue, title || describe(f));
 }

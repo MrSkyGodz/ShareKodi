@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
-import { KodiSettings, KodiStatus, authHeaders, remote, seekTo } from '../kodi';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KodiSettings, KodiStatus, authHeaders, clearUpNext, playQueued, remote, removeQueued, seekTo } from '../kodi';
 import { c } from '../theme';
 import { Button } from './common';
 import { clock, tick } from './feedback';
@@ -107,6 +107,57 @@ export function PlayingTab({ s, status, run, goSend }: Props) {
         </View>
         <Text style={[styles.time, { width: 30, textAlign: 'right' }]}>{Math.round(status?.volume ?? 0)}</Text>
       </View>
+
+      {status?.next.length ? (
+        <View style={{ flexShrink: 1, gap: 4 }}>
+          <View style={styles.nextHead}>
+            <Text style={[styles.sub, { flex: 1, fontWeight: '600' }]}>{`Sıradakiler (${status.next.length})`}</Text>
+            <Pressable
+              onPress={() => {
+                tick();
+                run(clearUpNext);
+              }}
+              hitSlop={8}
+              accessibilityRole="button"
+              style={styles.nextBtn}
+            >
+              <Text style={styles.clear}>Sırayı temizle</Text>
+            </Pressable>
+          </View>
+          <ScrollView style={{ flexShrink: 1 }}>
+            {status.next.map(q => (
+              <View key={q.position} style={styles.nextRow}>
+                <Pressable
+                  onPress={() => {
+                    tick();
+                    run(k => playQueued(k, q.position));
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${q.label} şimdi oynat`}
+                  style={({ pressed }) => [styles.nextItem, pressed && { backgroundColor: c.keyHi }]}
+                >
+                  <Ionicons name="play-outline" size={18} color={c.led} />
+                  <Text style={styles.nextText} numberOfLines={1}>
+                    {q.label}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => {
+                    tick();
+                    run(k => removeQueued(k, q.position));
+                  }}
+                  hitSlop={4}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${q.label} sıradan çıkar`}
+                  style={styles.nextBtn}
+                >
+                  <Ionicons name="close" size={20} color={c.muted} />
+                </Pressable>
+              </View>
+            ))}
+          </ScrollView>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -130,6 +181,12 @@ const styles = StyleSheet.create({
   transport: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },
   volume: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   mute: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  nextHead: { flexDirection: 'row', alignItems: 'center' },
+  nextRow: { flexDirection: 'row', alignItems: 'center' },
+  nextItem: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingHorizontal: 8, borderRadius: 10 },
+  nextText: { flex: 1, color: c.ink, fontSize: 15 },
+  nextBtn: { minWidth: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  clear: { color: c.led, fontSize: 14, fontWeight: '600' },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 32 },
   emptyTitle: { color: c.ink, fontSize: 18, fontWeight: '700', textAlign: 'center' },
   emptyText: { color: c.muted, fontSize: 15, lineHeight: 21, textAlign: 'center', marginBottom: 8 },

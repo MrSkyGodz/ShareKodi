@@ -87,6 +87,7 @@ export function Finder({ s, url, onSent, onHide, showSignal, onVisible, open }: 
   const [finds, setFinds] = useState<Found[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [queued, setQueued] = useState('');
   const [title, setTitle] = useState('');
   const [current, setCurrent] = useState(url);
   const web = useRef<React.ComponentRef<typeof WebView>>(null);
@@ -102,14 +103,17 @@ export function Finder({ s, url, onSent, onHide, showSignal, onVisible, open }: 
     helperStatus(s).then(setHelper);
   }, [s]);
 
-  const send = async (f: Found) => {
+  // queue: added to what Kodi plays next; the browser stays open for more.
+  const send = async (f: Found, queue = false) => {
     if (done.current) return;
     done.current = true;
     setBusy(true);
     setError('');
+    setQueued('');
     try {
-      await playFound(s, f, subtitles(finds), title);
-      onSent(`Kodi'de açıldı: ${describe(f)}`);
+      await playFound(s, f, subtitles(finds), title, queue);
+      if (queue) setQueued(`Sıraya eklendi: ${describe(f)}`);
+      else onSent(`Kodi'de açıldı: ${describe(f)}`);
     } catch (e: any) {
       setError(e.message);
       show();
@@ -312,6 +316,18 @@ export function Finder({ s, url, onSent, onHide, showSignal, onVisible, open }: 
                         {shortUrl(f.url)}
                       </Text>
                     </View>
+                    <Pressable
+                      onPress={() => {
+                        tick();
+                        send(f, true);
+                      }}
+                      hitSlop={4}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${describe(f)} sıraya ekle`}
+                      style={({ pressed }) => [styles.queue, pressed && { backgroundColor: c.keyHi }]}
+                    >
+                      <Ionicons name="list-outline" size={20} color={c.led} />
+                    </Pressable>
                     <Ionicons name="paper-plane-outline" size={20} color={c.led} />
                   </Pressable>
                 ))}
@@ -322,6 +338,7 @@ export function Finder({ s, url, onSent, onHide, showSignal, onVisible, open }: 
               </Text>
             )}
             {error ? <Text style={[styles.text, { color: c.bad }]}>{error}</Text> : null}
+            {queued && !error ? <Text style={[styles.text, { color: c.muted }]}>{queued}</Text> : null}
           </View>
         )}
       </SafeAreaView>
@@ -374,6 +391,7 @@ const styles = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, minHeight: 52, backgroundColor: c.body },
   host: { flex: 1, color: c.ink, fontSize: 15, fontWeight: '600', paddingHorizontal: 4 },
   icon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  queue: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 10 },
   panel: { backgroundColor: c.key, padding: 12, gap: 8, borderTopLeftRadius: 16, borderTopRightRadius: 16 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   label: { color: c.muted, fontSize: 13, fontWeight: '600', marginBottom: 6 },

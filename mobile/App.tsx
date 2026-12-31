@@ -198,6 +198,7 @@ export default function App() {
                   setTimeout(refresh, 800);
                 }}
                 onError={setToast}
+                onNote={setToast}
               />
             ) : (
               <SendTab link={link} setLink={setLink} note={sendNote} onSend={() => send(link)} />

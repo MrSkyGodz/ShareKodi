@@ -13,6 +13,7 @@ type Props = {
   onOpen: (page: string) => void; // opens the page (or sends the link) again
   onSent: (text: string) => void;
   onError: (text: string) => void;
+  onNote: (text: string) => void; // a short message, the tab stays
 };
 
 function when(at: number) {
@@ -31,14 +32,15 @@ function host(url: string) {
 }
 
 // Past visits with what they found, newest first; a find goes to Kodi again with one tap.
-export function HistoryTab({ s, onOpen, onSent, onError }: Props) {
+export function HistoryTab({ s, onOpen, onSent, onError, onNote }: Props) {
   const visits = useHistory();
 
-  const send = async (v: Visit, f: Found) => {
+  const send = async (v: Visit, f: Found, queue = false) => {
     tick();
     try {
-      await playFound(s, f, subtitles(v.items), v.title);
-      onSent(`Kodi'de açıldı: ${describe(f)}`);
+      await playFound(s, f, subtitles(v.items), v.title, queue);
+      if (queue) onNote(`Sıraya eklendi: ${describe(f)}`);
+      else onSent(`Kodi'de açıldı: ${describe(f)}`);
     } catch (e: any) {
       onError(e.message);
     }
@@ -96,6 +98,18 @@ export function HistoryTab({ s, onOpen, onSent, onError }: Props) {
                     {shortUrl(f.url)}
                   </Text>
                 </View>
+                <Pressable
+                  onPress={() => {
+                    tick();
+                    send(v, f, true);
+                  }}
+                  hitSlop={4}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${describe(f)} sıraya ekle`}
+                  style={({ pressed }) => [styles.queue, pressed && { backgroundColor: c.keyHi }]}
+                >
+                  <Ionicons name="list-outline" size={20} color={c.led} />
+                </Pressable>
                 <Ionicons name="paper-plane-outline" size={20} color={c.led} />
               </Pressable>
             ))}
@@ -118,6 +132,7 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   title: { color: c.ink, fontSize: 16, fontWeight: '700' },
   icon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 10 },
+  queue: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 10 },
   item: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 10, backgroundColor: c.body },
   chips: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   badge: { color: c.ledInk, backgroundColor: c.led, fontSize: 12, fontWeight: '700', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, overflow: 'hidden' },

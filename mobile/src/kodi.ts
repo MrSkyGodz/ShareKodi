@@ -86,20 +86,71 @@ export function resolveLink(raw: string): Resolved | null {
   return null;
 }
 
+// Kodi's video playlist is the queue: what plays now and what comes after it.
+// Labels for queued items Kodi can't name yet (a helper item is named once it plays).
+const queueLabels = new Map<string, string>();
+
+// Where the video player is in the queue, or null when it isn't playing from it.
+async function queuePosition(s: KodiSettings): Promise<number | null> {
+  const players: { playerid: number; type: string }[] = await kodiRpc(s, 'Player.GetActivePlayers');
+  const p = players.find(x => x.type === 'video');
+  if (!p) return null;
+  const pr = await kodiRpc(s, 'Player.GetProperties', { playerid: p.playerid, properties: ['playlistid', 'position'] });
+  return pr?.playlistid === 1 && pr.position >= 0 ? pr.position : null;
+}
+
 // Same order as background.js openVideo: other add-ons' plugin links directly,
 // everything else through the video playlist so Kodi reports it as the video player.
-export async function openVideo(s: KodiSettings, file: string): Promise<void> {
-  if (/^plugin:/i.test(file) && !/^plugin:\/\/plugin\.video\.sharekodi\//i.test(file)) {
-    await kodiRpc(s, 'Player.Open', { item: { file } });
-    return;
-  }
+// queue: added after what is queued, started at once when nothing plays from the queue.
+// Otherwise played now: while the queue plays it takes the current item's place and the
+// rest of the queue still follows; with no queue playing it starts a new one.
+export async function openVideo(s: KodiSettings, file: string, queue = false, label = ''): Promise<void> {
+  if (label) queueLabels.set(file, label);
+  const isOtherPlugin = /^plugin:/i.test(file) && !/^plugin:\/\/plugin\.video\.sharekodi\//i.test(file);
+  const at = await queuePosition(s).catch(() => null);
   try {
-    await kodiRpc(s, 'Playlist.Clear', { playlistid: 1 });
+    if (at != null) {
+      if (queue) {
+        await kodiRpc(s, 'Playlist.Add', { playlistid: 1, item: { file } });
+      } else {
+        await kodiRpc(s, 'Playlist.Insert', { playlistid: 1, position: at + 1, item: { file } });
+        await kodiRpc(s, 'Player.GoTo', { playerid: 1, to: at + 1 });
+        await kodiRpc(s, 'Playlist.Remove', { playlistid: 1, position: at }); // the one it replaced
+      }
+      return;
+    }
+    if (isOtherPlugin && !queue) {
+      await kodiRpc(s, 'Player.Open', { item: { file } });
+      return;
+    }
+    await kodiRpc(s, 'Playlist.Clear', { playlistid: 1 }); // what is left from an earlier queue has played
     await kodiRpc(s, 'Playlist.Add', { playlistid: 1, item: { file } });
     await kodiRpc(s, 'Player.Open', { item: { playlistid: 1, position: 0 } });
-  } catch {
+  } catch (e) {
+    if (queue) throw e;
     await kodiRpc(s, 'Player.Open', { item: { file } });
   }
+}
+
+export type QueueItem = { position: number; label: string };
+
+// What comes after the current item, while the queue plays.
+export async function upNext(s: KodiSettings): Promise<QueueItem[]> {
+  const at = await queuePosition(s);
+  if (at == null) return [];
+  const r = await kodiRpc(s, 'Playlist.GetItems', { playlistid: 1, properties: ['title', 'file'] });
+  return (r?.items || []).slice(at + 1).map((it: any, i: number) => ({
+    position: at + 1 + i,
+    label: it.title || queueLabels.get(it.file) || (/^plugin:/.test(it.file || '') ? '' : it.label) || it.file || 'Video',
+  }));
+}
+
+export const playQueued = (s: KodiSettings, position: number) => kodiRpc(s, 'Player.GoTo', { playerid: 1, to: position });
+export const removeQueued = (s: KodiSettings, position: number) => kodiRpc(s, 'Playlist.Remove', { playlistid: 1, position });
+// Everything after the current item, from the end so positions don't shift.
+export async function clearUpNext(s: KodiSettings) {
+  const items = await upNext(s);
+  for (const it of items.reverse()) await removeQueued(s, it.position);
 }
 
 // ---------- remote ----------
@@ -152,7 +203,7 @@ export type NowPlaying = {
   art: string | null; // Kodi image URL (needs the auth header)
 } | null;
 
-export type KodiStatus = { playing: NowPlaying; volume: number; muted: boolean };
+export type KodiStatus = { playing: NowPlaying; volume: number; muted: boolean; next: QueueItem[] };
 
 const secs = (t: any) => (t ? t.hours * 3600 + t.minutes * 60 + t.seconds : 0);
 
@@ -186,9 +237,10 @@ export async function nowPlaying(s: KodiSettings): Promise<NowPlaying> {
 }
 
 export async function kodiStatus(s: KodiSettings): Promise<KodiStatus> {
-  const [playing, app] = await Promise.all([
+  const [playing, app, next] = await Promise.all([
     nowPlaying(s),
     kodiRpc(s, 'Application.GetProperties', { properties: ['volume', 'muted'] }),
+    upNext(s).catch(() => []),
   ]);
-  return { playing, volume: app?.volume ?? 0, muted: !!app?.muted };
+  return { playing, volume: app?.volume ?? 0, muted: !!app?.muted, next };
 }
