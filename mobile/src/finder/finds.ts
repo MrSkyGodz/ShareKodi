@@ -120,10 +120,10 @@ export function shortUrl(url: string): string {
   }
 }
 
-// hook.js notes a playlist's resolution as "res=1920x1080": shown as "1080p", as in the extension's list.
+// hook.js notes a playlist's resolution as "res=1920x1080": shown whole, as in the extension's
+// list, so wide and portrait videos read right too.
 export function quality(f: Found): string {
-  const h = /(?:^|;)res=\d+x(\d+)/.exec(f.note)?.[1];
-  return h ? `${h}p` : '';
+  return /(?:^|;)res=(\d+x\d+)/.exec(f.note)?.[1] ?? '';
 }
 
 export function describe(f: Found): string {

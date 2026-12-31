@@ -82,10 +82,10 @@ async function send(url, referer, button, tabId = currentTabId) {
   return res.ok;
 }
 
-// "res=1920x1080;sepaudio" -> "1080p, audio is separate: …"
+// "res=1920x1080;sepaudio" -> "1920x1080, audio is separate: …"
 function formatNote(note, helper) {
   return String(note || '').split(';').filter(Boolean).filter(p => !(helper && (p === 'sepaudio' || p === 'memonly'))).map(p => {
-    if (p.startsWith('res=')) return p.replace(/^res=\d+x(\d+)$/, '$1p'); // 1920x1080 -> 1080p, as in the app
+    if (p.startsWith('res=')) return p.slice(4);
     return t('note_' + p);
   }).join(', ');
 }
