@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
+import { useIncomingShare } from 'expo-sharing';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -32,8 +33,12 @@ function clock(s: number) {
 export default function App() {
   const { settings, save, loaded } = useSettings();
   const [picked, setTab] = useState<Tab | null>(null);
-  // Until a tab is picked: settings on first run (no Kodi yet), the remote otherwise.
-  const tab: Tab = picked ?? (loaded && !settings.host ? 'settings' : 'remote');
+  // A link shared from another app (Share → ShareKodi). Waits until the saved Kodi is loaded.
+  const { sharedPayloads, clearSharedPayloads } = useIncomingShare();
+  const shared = loaded ? (sharedPayloads.map(p => p.value?.trim()).find(Boolean) ?? '') : '';
+  // A share always lands on the remote (when a Kodi is set up); otherwise the picked tab,
+  // or on first run (no Kodi yet) the settings.
+  const tab: Tab = shared && settings.host ? 'remote' : picked ?? (loaded && !settings.host ? 'settings' : 'remote');
 
   return (
     <SafeAreaProvider>
@@ -49,7 +54,7 @@ export default function App() {
         </View>
         <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
           {tab === 'remote' ? (
-            <RemoteTab s={settings} />
+            <RemoteTab s={settings} shared={shared} onSharedTaken={clearSharedPayloads} />
           ) : (
             <SettingsTab key={JSON.stringify(settings)} s={settings} onSave={async next => { await save(next); setTab('remote'); }} />
           )}
@@ -70,7 +75,7 @@ function TabButton({ label, active, onPress }: { label: string; active: boolean;
 
 // ---------- remote: send a link, now playing, keys ----------
 
-function RemoteTab({ s }: { s: KodiSettings }) {
+function RemoteTab({ s, shared, onSharedTaken }: { s: KodiSettings; shared: string; onSharedTaken: () => void }) {
   const [link, setLink] = useState('');
   const [status, setStatus] = useState<Status>(IDLE);
   const [playing, setPlaying] = useState<NowPlaying>(null);
@@ -109,8 +114,8 @@ function RemoteTab({ s }: { s: KodiSettings }) {
     }
   };
 
-  const send = async () => {
-    const r = resolveLink(link);
+  const send = async (raw: string = link) => {
+    const r = resolveLink(raw);
     if (!r) {
       setStatus({
         kind: 'err',
@@ -128,6 +133,18 @@ function RemoteTab({ s }: { s: KodiSettings }) {
       setStatus({ kind: 'err', text: e.message });
     }
   };
+
+  // Share → ShareKodi: put the link in the box and send it straight away.
+  const takeShared = useEffectEvent((text: string) => {
+    onSharedTaken();
+    setLink(text);
+    send(text);
+  });
+  useEffect(() => {
+    if (!shared) return;
+    const t = setTimeout(() => takeShared(shared), 0);
+    return () => clearTimeout(t);
+  }, [shared]);
 
   const paste = async () => {
     const text = await Clipboard.getStringAsync();
@@ -157,11 +174,11 @@ function RemoteTab({ s }: { s: KodiSettings }) {
             autoCorrect={false}
             keyboardType="url"
             returnKeyType="go"
-            onSubmitEditing={send}
+            onSubmitEditing={() => send()}
           />
           <IconKey icon="clipboard-outline" label="Panodan yapıştır" onPress={paste} small />
         </View>
-        <Pressable style={({ pressed }) => [styles.primary, pressed && { backgroundColor: c.ledHi }, !link && { opacity: 0.5 }]} onPress={send} disabled={!link}>
+        <Pressable style={({ pressed }) => [styles.primary, pressed && { backgroundColor: c.ledHi }, !link && { opacity: 0.5 }]} onPress={() => send()} disabled={!link}>
           <Ionicons name="play" size={18} color={c.ledInk} />
           <Text style={styles.primaryText}>{"Kodi'de oynat"}</Text>
         </Pressable>

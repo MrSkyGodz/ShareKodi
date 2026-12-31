@@ -2,14 +2,23 @@
   "expo": {
     "name": "ShareKodi",
     "slug": "sharekodi",
+    "scheme": "sharekodi",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.mrskygodz.sharekodi",
+      "infoPlist": {
+        "NSLocalNetworkUsageDescription": "ShareKodi, evdeki Kodi'ye bağlanmak için yerel ağı kullanır.",
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true
+        }
+      }
     },
     "android": {
+      "package": "com.mrskygodz.sharekodi",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -20,6 +29,33 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "plugins": [
+      [
+        "expo-sharing",
+        {
+          "android": {
+            "enabled": true,
+            "singleShareMimeTypes": [
+              "text/plain"
+            ]
+          }
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "f2e3d73c-e5bd-4ddb-950e-855a0dd8acdc"
+      }
+    },
+    "owner": "mrskygodz"
   }
 }
