@@ -109,7 +109,7 @@ button:disabled { opacity: .45; cursor: default; }
 .media { list-style: none; margin: 0; padding: 0; }
 .media li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
   gap: 6px;
   align-items: center;
   padding: 10px 0;
@@ -131,6 +131,9 @@ button:disabled { opacity: .45; cursor: default; }
 .media .note { display: block; color: var(--led); font-size: 11px; }
 
 .group { margin: 16px 0 2px; font-size: 13px; font-weight: 600; }
+.up-next-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.up-next .label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; }
+#upNextList { max-height: 180px; overflow-y: auto; }
 .subs-note { margin: 0; color: var(--muted); font-size: 12px; }
 
 .visit { margin-top: 14px; }

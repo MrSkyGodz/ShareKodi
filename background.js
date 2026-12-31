@@ -316,6 +316,12 @@ function youtubeId(url) {
 
 // What to play. entry: the detected media record, when there is one
 // (carries kind, frameId and, for playlists from memory, the playlist text).
+// How a queued item is listed: the page title and, as one page gives several, the video's size.
+function queueLabel(title, entry, fallback) {
+  const size = /(?:^|;)res=(\d+x\d+)/.exec(entry?.note || '')?.[1] || '';
+  return title ? [title, size].filter(Boolean).join(' · ') : fallback;
+}
+
 function target(url, referer, entry = null, tabId = null) {
   const id = youtubeId(url);
   if (id) return { file: `plugin://plugin.video.youtube/play/?video_id=${id}`, label: `YouTube: ${id}` };
@@ -494,19 +500,64 @@ function sameHostOnly(text, url) {
 // Open through Kodi's video playlist. With a bare Player.Open of a plugin address
 // Kodi may keep the music playlist current; it then reports the video player as
 // player 0, and subtitle and audio commands fail ("Failed to execute method").
-async function openVideo(file) {
+// Kodi's video playlist is the queue: what plays now and what comes after it (as in the
+// phone app). Where the video player is in it, or null when it isn't playing from it.
+async function queuePosition() {
+  const players = await kodiRpc('Player.GetActivePlayers');
+  const p = (players || []).find(x => x.type === 'video');
+  if (!p) return null;
+  const pr = await kodiRpc('Player.GetProperties', { playerid: p.playerid, properties: ['playlistid', 'position'] });
+  return pr?.playlistid === 1 && pr.position >= 0 ? pr.position : null;
+}
+
+// Queued items Kodi can't name yet (a helper item is named once it plays): the page title.
+async function rememberLabel(file, label) {
+  if (!label) return;
+  const { queueLabels = {} } = await chrome.storage.session.get('queueLabels');
+  queueLabels[file] = label;
+  const keys = Object.keys(queueLabels);
+  for (const k of keys.slice(0, Math.max(0, keys.length - 100))) delete queueLabels[k];
+  await chrome.storage.session.set({ queueLabels });
+}
+
+// queue: added after what is queued, started at once when nothing plays from the queue.
+// Otherwise played now: while the queue plays it takes the current item's place and the
+// rest of the queue still follows; with no queue playing it starts a new one.
+async function openVideo(file, queue = false, label = '') {
+  await rememberLabel(file, label).catch(() => {});
   // Other add-ons' links (YouTube) are opened directly: adding them to a playlist makes
   // Kodi run the add-on just to list the item, which can hang it. Our helper is fine there.
-  if (/^plugin:/i.test(file) && !/^plugin:\/\/plugin\.video\.sharekodi\//i.test(file)) {
-    return kodiRpc('Player.Open', { item: { file } });
-  }
+  const otherPlugin = /^plugin:/i.test(file) && !/^plugin:\/\/plugin\.video\.sharekodi\//i.test(file);
+  const at = await queuePosition().catch(() => null);
   try {
-    await kodiRpc('Playlist.Clear', { playlistid: 1 });
+    if (at != null) {
+      if (queue) return await kodiRpc('Playlist.Add', { playlistid: 1, item: { file } });
+      await kodiRpc('Playlist.Insert', { playlistid: 1, position: at + 1, item: { file } });
+      await kodiRpc('Player.GoTo', { playerid: 1, to: at + 1 });
+      return await kodiRpc('Playlist.Remove', { playlistid: 1, position: at }); // the one it replaced
+    }
+    if (otherPlugin && !queue) return await kodiRpc('Player.Open', { item: { file } });
+    await kodiRpc('Playlist.Clear', { playlistid: 1 }); // what is left from an earlier queue has played
     await kodiRpc('Playlist.Add', { playlistid: 1, item: { file } });
     return await kodiRpc('Player.Open', { item: { playlistid: 1, position: 0 } });
-  } catch {
+  } catch (e) {
+    if (queue) throw e;
     return kodiRpc('Player.Open', { item: { file } });
   }
+}
+
+// What comes after the current item, while the queue plays.
+async function upNext() {
+  const at = await queuePosition();
+  if (at == null) return [];
+  const [r, { queueLabels = {} }] = await Promise.all([
+    kodiRpc('Playlist.GetItems', { playlistid: 1, properties: ['title', 'file'] }),
+    chrome.storage.session.get('queueLabels')
+  ]);
+  return (r?.items || []).slice(at + 1).map((it, i) => ({
+    position: at + 1 + i,
+    label: queueLabels[it.file] || it.title || (/^plugin:/.test(it.file || '') ? '' : it.label) || it.file || 'Video'
+  }));
 }
 
 async function playViaHelper(tg) {
@@ -546,7 +597,7 @@ async function playViaHelper(tg) {
       const parts = splitForRpc(JSON.stringify(data));
       await sendParts(id, parts);
       await kodiRpc('JSONRPC.NotifyAll', { sender: 'sharekodi', message: 'stage', data: { id, parts: parts.length, packed: true } });
-      return openVideo(`plugin://${HELPER_ID}/?id=${id}`);
+      return openVideo(`plugin://${HELPER_ID}/?id=${id}`, tg.queue, tg.queueLabel);
     }
     // older helpers: subtitles only by address
     data.subtitles = data.subtitles.filter(x => x.url).map(x => ({ ...x, content: '' }));
@@ -563,18 +614,18 @@ async function playViaHelper(tg) {
     }
   }
   await kodiRpc('JSONRPC.NotifyAll', { sender: 'sharekodi', message: 'stage', data });
-  return openVideo(`plugin://${HELPER_ID}/?id=${id}`);
+  return openVideo(`plugin://${HELPER_ID}/?id=${id}`, tg.queue, tg.queueLabel);
 }
 
 async function playOnKodi(tg, helper) {
   let result;
   if (tg.file.startsWith('plugin://')) {
-    result = await openVideo(tg.file);
+    result = await openVideo(tg.file, tg.queue, tg.queueLabel);
   } else if (helper ?? await helperReady()) {
     result = await playViaHelper(tg);
   } else {
     if (!/^https?:/i.test(tg.file)) throw new Error(t('need_helper'));
-    result = await openVideo(await kodiFile(tg));
+    result = await openVideo(await kodiFile(tg), tg.queue, tg.queueLabel);
   }
   applyLanguagePrefs().catch(() => { /* best effort */ });
   return result;
@@ -905,7 +956,18 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       case 'list': return (await getMedia())[msg.tabId] || [];
       case 'send': {
         const entry = ((await getMedia())[msg.tabId] || []).find(m => m.url === msg.url) || null;
-        return playOnKodi(target(msg.url, entry?.referer ?? msg.referer, entry, msg.tabId ?? null));
+        const tg = target(msg.url, entry?.referer ?? msg.referer, entry, msg.tabId ?? null);
+        tg.queue = !!msg.queue;
+        const tab = msg.tabId != null ? await chrome.tabs.get(msg.tabId).catch(() => null) : null;
+        tg.queueLabel = queueLabel(tab?.title, entry, tg.label);
+        return playOnKodi(tg);
+      }
+      case 'upNext': return upNext();
+      case 'queuePlay': return kodiRpc('Player.GoTo', { playerid: 1, to: msg.position });
+      case 'queueRemove': return kodiRpc('Playlist.Remove', { playlistid: 1, position: msg.position });
+      case 'queueClear': { // everything after the current item, from the end so positions don't shift
+        for (const it of (await upNext()).reverse()) await kodiRpc('Playlist.Remove', { playlistid: 1, position: it.position });
+        return true;
       }
       case 'history': {
         const hours = await historyHours();
@@ -922,6 +984,8 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         if (!entry) throw new Error(t('err_history_gone'));
         const tg = target(entry.url, entry.referer, entry, null);
         tg.subtitles = visit.items.filter(i => i.kind === SUBTITLE);
+        tg.queue = !!msg.queue;
+        tg.queueLabel = queueLabel(visit.title, entry, tg.label);
         return playOnKodi(tg);
       }
       case 'historyClear': {

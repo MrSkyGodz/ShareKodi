@@ -72,12 +72,13 @@ async function loadConnection(host) {
 
 // tabId: the page the video was found on. A typed/pasted link has none, so it
 // doesn't pick up this page's subtitles.
-async function send(url, referer, button, tabId = currentTabId) {
+// queue: added to what Kodi plays next instead of playing now.
+async function send(url, referer, button, tabId = currentTabId, queue = false) {
   if (button) button.disabled = true;
   setStatus(t('sending'));
-  const res = await msg({ type: 'send', url, referer, tabId });
+  const res = await msg({ type: 'send', url, referer, tabId, queue });
   if (button) button.disabled = false;
-  if (res.ok) setStatus(t('playing'), 'ok');
+  if (res.ok) setStatus(t(queue ? 'queued' : 'playing'), 'ok');
   else setStatus(res.error, 'error');
   return res.ok;
 }
@@ -116,6 +117,15 @@ function langName(code) {
   const k = map[c] || c;
   const name = t('lang_' + k);
   return name === 'lang_' + k ? (code ? String(code).toUpperCase() : '') : name;
+}
+
+function iconButton(cls, label, svg) {
+  const b = document.createElement('button');
+  b.className = 'icon-btn small ' + cls;
+  b.title = label;
+  b.setAttribute('aria-label', label);
+  b.innerHTML = svg;
+  return b;
 }
 
 function copyButton(url) {
@@ -169,7 +179,9 @@ function row(m) {
     sendBtn.className = 'primary';
     sendBtn.textContent = t('send');
     sendBtn.onclick = () => send(m.url, m.referer, sendBtn);
-    li.append(sendBtn, m.url.startsWith('blob:') ? document.createElement('span') : copyButton(m.url));
+    const queueBtn = iconButton('queue', t('queue_add'), '<svg viewBox="0 0 24 24"><path d="M4 6h11M4 12h11M4 18h7M18 15v6M15 18h6"/></svg>');
+    queueBtn.onclick = () => send(m.url, m.referer, queueBtn, currentTabId, true);
+    li.append(sendBtn, queueBtn, m.url.startsWith('blob:') ? document.createElement('span') : copyButton(m.url));
   }
   return li;
 }
@@ -289,15 +301,15 @@ function hostOf(url) {
 function historyRow(visit, m) {
   const li = row(m);
   // history entries are sent from the stored copy, with that visit's own subtitles
-  const sendBtn = li.querySelector('button.primary');
-  if (sendBtn) {
-    if (m.url.startsWith('blob:') && !m.hasContent) sendBtn.remove();
-    else sendBtn.onclick = async () => {
-      sendBtn.disabled = true;
+  for (const [btn, queue] of [[li.querySelector('button.primary'), false], [li.querySelector('button.queue'), true]]) {
+    if (!btn) continue;
+    if (m.url.startsWith('blob:') && !m.hasContent) btn.remove();
+    else btn.onclick = async () => {
+      btn.disabled = true;
       setStatus(t('sending'));
-      const res = await msg({ type: 'historySend', visitId: visit.id, url: m.url });
-      sendBtn.disabled = false;
-      if (res.ok) setStatus(t('playing'), 'ok');
+      const res = await msg({ type: 'historySend', visitId: visit.id, url: m.url, queue });
+      btn.disabled = false;
+      if (res.ok) setStatus(t(queue ? 'queued' : 'playing'), 'ok');
       else setStatus(res.error, 'error');
     };
   }
@@ -360,8 +372,42 @@ function clock(tm) {
   return tm.hours ? `${tm.hours}:${mm}:${ss}` : `${tm.minutes}:${ss}`;
 }
 
+// What Kodi plays after the current item; redrawn only when it changes, so a click isn't lost.
+let upNextKey = '';
+async function refreshUpNext() {
+  const res = await msg({ type: 'upNext' });
+  const items = res.ok ? res.result : [];
+  const key = JSON.stringify(items);
+  if (key === upNextKey) return;
+  upNextKey = key;
+  $('upNext').hidden = !items.length;
+  $('upNextTitle').textContent = t('up_next', { n: items.length });
+  $('upNextList').replaceChildren(...items.map(q => {
+    const li = document.createElement('li');
+    const label = document.createElement('span');
+    label.className = 'label';
+    label.textContent = label.title = q.label;
+    const play = iconButton('', t('queue_play'), '<svg viewBox="0 0 24 24"><path d="M7 5v14l11-7z"/></svg>');
+    play.onclick = () => queueAct({ type: 'queuePlay', position: q.position });
+    const remove = iconButton('', t('queue_remove'), '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>');
+    remove.onclick = () => queueAct({ type: 'queueRemove', position: q.position });
+    li.append(label, play, remove);
+    return li;
+  }));
+}
+
+async function queueAct(m) {
+  const res = await msg(m);
+  if (!res.ok) setStatus(res.error, 'error');
+  upNextKey = '';
+  refreshUpNext();
+}
+$('queueClear').onclick = () => queueAct({ type: 'queueClear' });
+
 function renderIdle(offline) {
   player = null;
+  $('upNext').hidden = true;
+  upNextKey = '';
   props = null;
   nowFile = '';
   $('paneRemote').classList.add('idle');
@@ -433,6 +479,7 @@ async function refreshNow() {
       : (langName(sub.language) || sub.name || t('on'));
     const au = pr.currentaudiostream;
     $('audioName').textContent = au ? (langName(au.language) || au.name || '–') : '–';
+    await refreshUpNext();
   } catch (e) {
     renderIdle(e.message);
     setDot(false);

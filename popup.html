@@ -136,6 +136,14 @@
       <button class="key" data-act="volup" data-key="+" data-i18n-title="volup" data-i18n-aria="volup"><svg viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button>
     </div>
 
+    <div id="upNext" class="up-next" hidden>
+      <div class="up-next-head">
+        <h2 class="group" id="upNextTitle"></h2>
+        <button class="link" id="queueClear" data-i18n="queue_clear"></button>
+      </div>
+      <ul id="upNextList" class="media"></ul>
+    </div>
+
     <form class="type" id="typeForm" autocomplete="off">
       <input type="text" id="typeText" data-i18n-placeholder="type_ph" data-i18n-aria="type_label" data-i18n-title="type_hint">
       <button type="button" class="icon-btn" id="paste" data-i18n-title="paste" data-i18n-aria="paste">
