@@ -95,6 +95,7 @@ export function Finder({ s, url, onSent, onHide, showSignal, onVisible, open }: 
   const done = useRef(false);
   const loaded = useRef(false); // the first page has loaded: from then on, no jumping to other sites while hidden
   const [canGoBack, setCanGoBack] = useState(false);
+  const [folded, setFolded] = useState(false);
 
   useEffect(() => {
     started.current = Date.now();
@@ -266,14 +267,29 @@ export function Finder({ s, url, onSent, onHide, showSignal, onVisible, open }: 
         />
         {hidden ? null : (
           <View style={styles.panel}>
-            {busy ? (
+            {/* folds down to this line, so the page can be used */}
+            <Pressable
+              onPress={() => {
+                tick();
+                setFolded(v => !v);
+              }}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: !folded }}
+              accessibilityLabel={folded ? 'Bulunan videoları göster' : 'Bulunan videoları gizle'}
+              style={styles.fold}
+            >
+              <Text style={[styles.label, { flex: 1, marginBottom: 0 }]}>
+                {list.length ? `Bulunan videolar (${list.length})${folded ? '' : ' — göndermek için dokun'}` : 'Bulunan videolar'}
+              </Text>
+              <Ionicons name={folded ? 'chevron-up' : 'chevron-down'} size={20} color={c.muted} />
+            </Pressable>
+            {folded ? null : busy ? (
               <View style={styles.row}>
                 <ActivityIndicator color={c.led} />
                 <Text style={styles.text}>{"Kodi'ye gönderiliyor…"}</Text>
               </View>
             ) : list.length ? (
               <ScrollView style={{ maxHeight: 220 }}>
-                <Text style={styles.label}>{`Bulunan videolar (${list.length}) — göndermek için dokun`}</Text>
                 {list.map(f => (
                   <Pressable
                     key={f.kind + f.url}
@@ -361,6 +377,7 @@ const styles = StyleSheet.create({
   panel: { backgroundColor: c.key, padding: 12, gap: 8, borderTopLeftRadius: 16, borderTopRightRadius: 16 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   label: { color: c.muted, fontSize: 13, fontWeight: '600', marginBottom: 6 },
+  fold: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 36 },
   text: { color: c.ink, fontSize: 14, lineHeight: 20 },
   item: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingHorizontal: 10, borderRadius: 10, backgroundColor: c.body, marginBottom: 6 },
   badge: { color: c.ledInk, backgroundColor: c.led, fontSize: 12, fontWeight: '700', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, overflow: 'hidden' },
