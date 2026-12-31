@@ -2,7 +2,10 @@
 // through the ShareKodi helper add-on when it is installed (headers, subtitles, playlists
 // that exist only in memory), otherwise as Kodi's "url|Header=value" form.
 import { KodiError, KodiSettings, kodiRpc, openVideo } from '../kodi';
-import { Found, describe } from './finds';
+import { Found, describe, quality } from './finds';
+
+// How a queued item is listed: the page title and, as one page gives several, its size.
+const queueLabel = (f: Found, title: string) => (title ? [title, quality(f)].filter(Boolean).join(' · ') : describe(f));
 
 const HELPER_ID = 'plugin.video.sharekodi';
 const MAX_SUBS_SENT = 8;
@@ -98,7 +101,7 @@ async function playViaHelper(s: KodiSettings, f: Found, subs: Found[], version: 
   } else {
     await notify('stage', data);
   }
-  await openVideo(s, `plugin://${HELPER_ID}/?id=${id}`, queue, title || describe(f));
+  await openVideo(s, `plugin://${HELPER_ID}/?id=${id}`, queue, queueLabel(f, title));
 }
 
 // queue: add to what Kodi plays next instead of playing now (see openVideo).
@@ -112,5 +115,5 @@ export async function playFound(s: KodiSettings, f: Found, subs: Found[], title 
   const tail = Object.entries(h)
     .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
     .join('&');
-  await openVideo(s, tail ? `${f.url}|${tail}` : f.url, queue, title || describe(f));
+  await openVideo(s, tail ? `${f.url}|${tail}` : f.url, queue, queueLabel(f, title));
 }

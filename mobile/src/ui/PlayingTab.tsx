@@ -33,9 +33,10 @@ export function PlayingTab({ s, status, run, goSend }: Props) {
 
   const live = !p.total;
   const showArt = p.art && artFailed !== p.art;
+  const queued = !!status?.next.length; // the cover gives its room to the list of what comes next
   return (
-    <View style={styles.wrap}>
-      <View style={styles.art}>
+    <View style={[styles.wrap, queued && { gap: 12 }]}>
+      <View style={[styles.art, queued && styles.artSmall]}>
         {showArt ? (
           <Image
             source={{ uri: p.art!, headers: authHeaders(s) }}
@@ -45,7 +46,7 @@ export function PlayingTab({ s, status, run, goSend }: Props) {
             accessibilityIgnoresInvertColors
           />
         ) : (
-          <Ionicons name="film-outline" size={48} color={c.edge} />
+          <Ionicons name="film-outline" size={queued ? 32 : 48} color={c.edge} />
         )}
       </View>
 
@@ -109,7 +110,7 @@ export function PlayingTab({ s, status, run, goSend }: Props) {
       </View>
 
       {status?.next.length ? (
-        <View style={{ flexShrink: 1, gap: 4 }}>
+        <View style={{ flex: 1, minHeight: 140, gap: 4 }}>
           <View style={styles.nextHead}>
             <Text style={[styles.sub, { flex: 1, fontWeight: '600' }]}>{`Sıradakiler (${status.next.length})`}</Text>
             <Pressable
@@ -124,7 +125,7 @@ export function PlayingTab({ s, status, run, goSend }: Props) {
               <Text style={styles.clear}>Sırayı temizle</Text>
             </Pressable>
           </View>
-          <ScrollView style={{ flexShrink: 1 }}>
+          <ScrollView style={{ flex: 1 }}>
             {status.next.map(q => (
               <View key={q.position} style={styles.nextRow}>
                 <Pressable
@@ -174,6 +175,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  artSmall: { aspectRatio: undefined, height: 72 },
   title: { color: c.ink, fontSize: 22, fontWeight: '700', letterSpacing: -0.3 },
   sub: { color: c.muted, fontSize: 14 },
   times: { flexDirection: 'row', justifyContent: 'space-between', marginTop: -4, paddingHorizontal: 16 },

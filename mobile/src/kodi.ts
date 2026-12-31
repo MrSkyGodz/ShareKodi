@@ -141,7 +141,7 @@ export async function upNext(s: KodiSettings): Promise<QueueItem[]> {
   const r = await kodiRpc(s, 'Playlist.GetItems', { playlistid: 1, properties: ['title', 'file'] });
   return (r?.items || []).slice(at + 1).map((it: any, i: number) => ({
     position: at + 1 + i,
-    label: it.title || queueLabels.get(it.file) || (/^plugin:/.test(it.file || '') ? '' : it.label) || it.file || 'Video',
+    label: queueLabels.get(it.file) || it.title || (/^plugin:/.test(it.file || '') ? '' : it.label) || it.file || 'Video',
   }));
 }
 
