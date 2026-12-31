@@ -232,7 +232,10 @@ function wireWizard() {
 
 // ---------- network discovery ----------
 // Browsers can't send UDP (SSDP / mDNS queries), so discovery is HTTP probing:
-// first the usual hostnames of Kodi boxes, then a /24 subnet scan of POST /jsonrpc.
+// first the usual hostnames of Kodi boxes, then a /24 subnet scan. Each host is asked two
+// ways at once, as in the phone app: POST /jsonrpc on the typed web port, and Kodi's JSON-RPC
+// WebSocket on 9090, which needs no password and tells Kodi's web port, so a Kodi on another
+// web port is found too.
 
 const HOSTNAMES = ['kodi.local', 'libreelec.local', 'coreelec.local', 'osmc.local', 'kodi', 'libreelec', 'coreelec', 'osmc'];
 const COMMON_SUBNETS = ['192.168.1', '192.168.0', '192.168.2', '192.168.178', '192.168.100', '192.168.50', '192.168.88', '10.0.0', '10.0.1', '172.16.0'];
@@ -265,6 +268,51 @@ async function probe(host, port, scheme = 'http') {
   } catch {
     return null;
   }
+}
+
+const WS_PORT = 9090;
+
+// Kodi's JSON-RPC WebSocket ("Allow remote control from applications on other systems").
+function probeWs(host) {
+  return new Promise(resolve => {
+    let ws;
+    const got = {};
+    const done = r => {
+      clearTimeout(timer);
+      try { ws.close(); } catch {}
+      resolve(r);
+    };
+    const timer = setTimeout(() => done(null), PROBE_TIMEOUT);
+    try {
+      ws = new WebSocket(`ws://${host}:${WS_PORT}/jsonrpc`);
+    } catch {
+      done(null);
+      return;
+    }
+    const ask = (id, setting) => ws.send(JSON.stringify({ jsonrpc: '2.0', id, method: 'Settings.GetSettingValue', params: { setting } }));
+    ws.onopen = () => {
+      ask(1, 'services.webserverport');
+      ask(2, 'services.webserverauthentication');
+    };
+    ws.onmessage = e => {
+      let m;
+      try { m = JSON.parse(String(e.data)); } catch { return; }
+      if (m?.jsonrpc !== '2.0' || (m.id !== 1 && m.id !== 2)) return; // Kodi's own notifications
+      got[m.id] = m.result?.value;
+      if (1 in got && 2 in got) {
+        const port = Number(got[1]);
+        done(port > 0 ? { host, port, open: got[2] === false } : null);
+      }
+    };
+    ws.onerror = () => done(null);
+    ws.onclose = () => done(null);
+  });
+}
+
+// Both ways at once; the WebSocket's answer wins, as it knows the web port.
+async function probeBoth(host, port, scheme) {
+  const [web, ws] = await Promise.all([probe(host, port, scheme), probeWs(host)]);
+  return ws || web;
 }
 
 async function runPool(items, worker, onProgress) {
@@ -344,12 +392,12 @@ async function scan() {
   };
 
   say(t('opt_scan_names'));
-  collect(await runPool(HOSTNAMES, h => probe(h, port, scheme), () => {}));
+  collect(await runPool(HOSTNAMES, h => probeBoth(h, port, scheme), () => {}));
 
   for (const net of subnetsToScan($('subnet').value, $('host').value)) {
     if (stopRequested) break;
     const hosts = Array.from({ length: 254 }, (_, i) => `${net}.${i + 1}`);
-    const found = await runPool(hosts, h => probe(h, port, scheme), n => say(t('opt_scan_net', { net, port, n })));
+    const found = await runPool(hosts, h => probeBoth(h, port, scheme), n => say(t('opt_scan_net', { net, port, n })));
     collect(found);
     if (found.length) break; // this is our network, no need to try the others
   }
