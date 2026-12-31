@@ -57,7 +57,7 @@ export function HistoryTab({ s, onOpen, onSent, onError, onNote }: Props) {
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.page}>
+    <ScrollView contentContainerStyle={styles.page} keyboardDismissMode="on-drag">
       {visits.map(v => {
         const videos = v.items.filter(f => f.kind !== SUBTITLE);
         return (

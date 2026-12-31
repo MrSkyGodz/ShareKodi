@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { c } from '../theme';
 import { tick } from './feedback';
@@ -11,6 +12,8 @@ const MID = (SIZE - ARM) / 2;
 
 // One round pad like a TV remote's: four arrows around a central OK.
 export function DPad({ onMove, onSelect }: { onMove: (d: Dir) => void; onSelect: () => void }) {
+  // Where less room is left (the keyboard is up), the ring shrinks to fit.
+  const [scale, setScale] = useState(1);
   const arrow = (d: Dir, icon: keyof typeof Ionicons.glyphMap, label: string, pos: object) => (
     <Pressable
       onPress={() => {
@@ -25,8 +28,8 @@ export function DPad({ onMove, onSelect }: { onMove: (d: Dir) => void; onSelect:
     </Pressable>
   );
   return (
-    <View style={styles.wrap}>
-      <View style={styles.ring}>
+    <View style={styles.wrap} onLayout={e => setScale(Math.min(1, e.nativeEvent.layout.height / SIZE))}>
+      <View style={[styles.ring, scale < 1 && { transform: [{ scale }] }]}>
         {arrow('up', 'chevron-up', 'Yukarı', { top: 4, left: MID })}
         {arrow('down', 'chevron-down', 'Aşağı', { bottom: 4, left: MID })}
         {arrow('left', 'chevron-back', 'Sol', { left: 4, top: MID })}
@@ -48,7 +51,7 @@ export function DPad({ onMove, onSelect }: { onMove: (d: Dir) => void; onSelect:
 }
 
 const styles = StyleSheet.create({
-  wrap: { flex: 1, minHeight: 240, alignItems: 'center', justifyContent: 'center' },
+  wrap: { flex: 1, minHeight: 110, alignItems: 'center', justifyContent: 'center' },
   ring: { width: SIZE, height: SIZE, borderRadius: SIZE / 2, backgroundColor: c.key },
   arm: { position: 'absolute', width: ARM, height: ARM, borderRadius: ARM / 2, alignItems: 'center', justifyContent: 'center' },
   pressed: { backgroundColor: c.keyHi },

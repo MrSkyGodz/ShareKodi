@@ -110,7 +110,7 @@ export function SettingsScreen({
   );
 
   return (
-    <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
+    <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
       <Card>
         <View style={ui.row}>
           <Text style={styles.cardTitle}>{"Ağdaki Kodi'ler"}</Text>

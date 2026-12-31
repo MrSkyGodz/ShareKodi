@@ -13,7 +13,7 @@ export function SendTab({ link, setLink, note, onSend }: Props) {
     if (text) setLink(text.trim());
   };
   return (
-    <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
+    <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
       <Card>
         <Label>{"Kodi'ye gönder"}</Label>
         <View style={ui.row}>

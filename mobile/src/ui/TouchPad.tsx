@@ -98,7 +98,7 @@ export function TouchPad({ onMove, onSelect }: { onMove: (d: Dir) => void; onSel
 const styles = StyleSheet.create({
   pad: {
     flex: 1,
-    minHeight: 240,
+    minHeight: 110, // room left with the keyboard up
     borderRadius: 24,
     backgroundColor: '#1a1c1f',
     borderWidth: StyleSheet.hairlineWidth,
