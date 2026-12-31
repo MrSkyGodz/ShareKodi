@@ -2,7 +2,7 @@
 // The page can post anything to the app, so every message is checked here the way the
 // extension's bridge.js checks it: only http(s) addresses, blob: only with its playlist text.
 
-import { mp4Size } from './mp4size';
+import { videoSize } from './videosize';
 
 export const SUBTITLE = 'Altyazı';
 const MAX_CONTENT = 1536 * 1024;
@@ -123,7 +123,7 @@ export function shortUrl(url: string): string {
 }
 
 // A video file's picture size, read from the start of the file with the extension's
-// mp4size.js; asked for the way the page would. Only Range answers (206) are read, so a
+// videosize.js; asked for the way the page would. Only Range answers (206) are read, so a
 // server without ranges never sends the whole video.
 export async function readFileNote(f: Found): Promise<string> {
   const readRange = async (start: number, end: number) => {
@@ -145,7 +145,7 @@ export async function readFileNote(f: Found): Promise<string> {
       clearTimeout(timer);
     }
   };
-  const size = await mp4Size(readRange);
+  const size = await videoSize(readRange);
   return size ? `res=${size.width}x${size.height}` : '';
 }
 

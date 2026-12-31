@@ -184,7 +184,7 @@ export function SettingsScreen({
           />
         </View>
         <Text style={ui.help}>
-          {'Bulunan MP4 dosyalarının yanında 1920x1080 gibi boyutu yazar. Bunun için her dosyanın başından birkaç küçük parça okunur; video indirilmez.'}
+          {'Bulunan video dosyalarının (MP4, WebM, MKV, AVI, FLV) yanında 1920x1080 gibi boyutu yazar. Bunun için her dosyanın başından birkaç küçük parça okunur; video indirilmez.'}
         </Text>
       </Card>
 

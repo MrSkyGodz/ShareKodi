@@ -7,7 +7,7 @@
 // 3) Once Kodi plays, picks the preferred audio / subtitle language (options page).
 // 4) Relays remote-control commands from the popup (a fixed list of JSON-RPC methods).
 
-importScripts('i18n.js', 'mp4size.js');
+importScripts('i18n.js', 'videosize.js');
 const i18nReady = initI18n();
 
 const MENU_MAIN = 'sharekodi-send';
@@ -107,7 +107,7 @@ async function readFileSizeNow(tabId, url, referer) {
         }]
       });
     }
-    size = await mp4Size(readRange);
+    size = await videoSize(readRange);
   } finally {
     await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [SIZE_RULE] }).catch(() => {});
   }

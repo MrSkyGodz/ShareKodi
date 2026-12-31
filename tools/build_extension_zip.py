@@ -7,7 +7,7 @@ import os
 import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FILES = ['manifest.json', 'background.js', 'i18n.js', 'mp4size.js',
+FILES = ['manifest.json', 'background.js', 'i18n.js', 'videosize.js',
          'popup.html', 'popup.css', 'popup.js',
          'options.html', 'options.css', 'options.js', 'LICENSE']
 FOLDERS = ['content', 'icons', '_locales', 'live']
