@@ -11,6 +11,7 @@ import { useSettings } from './src/settings';
 import { c } from './src/theme';
 import { NONE, Note } from './src/ui/common';
 import { tick } from './src/ui/feedback';
+import { useKeyboardVisible } from './src/ui/keyboard';
 import { BrowserBar, Finder, FinderStatus } from './src/ui/Finder';
 import { PlayingTab } from './src/ui/PlayingTab';
 import { RemoteTab } from './src/ui/RemoteTab';
@@ -35,6 +36,7 @@ export default function App() {
   const [link, setLink] = useState('');
   const [sendNote, setSendNote] = useState<Note>(NONE);
   const [toast, setToast] = useState('');
+  const keyboard = useKeyboardVisible(); // the tab bar gives its room to the box being typed in
   // A page being searched for its video: hidden at first, shown when needed.
   const [page, setPage] = useState<{ url: string; id: number } | null>(null);
   const [pageShown, setPageShown] = useState(false);
@@ -223,7 +225,7 @@ export default function App() {
           ) : null}
 
           {/* tabs */}
-          {showSettings ? null : (
+          {showSettings || keyboard ? null : (
             <View style={styles.tabs} accessibilityRole="tablist">
               {TABS.map(t => {
                 const on = tab === t.id;
