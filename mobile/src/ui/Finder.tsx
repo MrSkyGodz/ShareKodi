@@ -4,22 +4,23 @@ import { ActivityIndicator, BackHandler, Pressable, ScrollView, StyleSheet, Text
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
 import { HOOK_JS } from '../finder/hookSource';
-import { Found, addFound, autoPick, describe, howLabel, parseFound, quality, readFileNote, shortUrl, ranked, subtitles } from '../finder/finds';
+import { Found, SUBTITLE, addFound, autoPick, describe, howLabel, parseFound, quality, readFileNote, shortUrl, ranked, subtitles } from '../finder/finds';
+import { saveVisit } from '../history';
 import { HelperStatus, helperStatus, playFound } from '../finder/play';
 import { KodiSettings } from '../kodi';
 import { c } from '../theme';
 import { tick } from './feedback';
 
-// The page is first searched hidden; if no real stream turns up the page is shown,
-// so the user can close an ad, log in or press play, and pick from what was found.
+// The page is first searched hidden; once what it plays has settled, or after a while
+// with nothing, the page is shown with the list, and the user picks what goes to Kodi.
 const HIDDEN_MS = 20000; // nothing found: show the page
 const TICK_MS = 500;
 
 type Phase = 'hidden' | 'visible';
 
 // Runs in every frame before the page's own scripts, as the extension's content scripts do.
-// It forwards hook.js's finds, stops pop-up windows and,
-// while the search is hidden, keeps every player muted.
+// It forwards hook.js's finds, stops pop-up windows, while the search is hidden keeps
+// every player muted, and pauses every player (iframes too) when the browser is put away.
 const BRIDGE = `
 (function () {
   if (window.__skBridge) return;
@@ -33,6 +34,12 @@ const BRIDGE = `
       else window.webkit.messageHandlers.ReactNativeWebView.postMessage(s);
     } catch (e) {}
   }
+  function pauseAll() {
+    document.querySelectorAll('video, audio').forEach(function (v) { try { v.pause(); } catch (e) {} });
+    for (var i = 0; i < window.frames.length; i++) { try { window.frames[i].postMessage('__skPause', '*'); } catch (e) {} }
+  }
+  window.__skPause = pauseAll;
+  window.addEventListener('message', function (e) { if (e.data === '__skPause') pauseAll(); });
   window.addEventListener('sharekodi:found', function (e) {
     if (typeof e.detail !== 'string') return;
     var it; try { it = JSON.parse(e.detail); } catch (x) { return; }
@@ -71,9 +78,10 @@ type Props = {
   onClose: () => void;
   showSignal: number; // bumps when the user asks to see the page
   onVisible: () => void;
+  open: boolean; // false: put away after a send, kept where it was to come back to
 };
 
-export function Finder({ s, url, onSent, onClose, showSignal, onVisible }: Props) {
+export function Finder({ s, url, onSent, onClose, showSignal, onVisible, open }: Props) {
   const [phase, setPhase] = useState<Phase>('hidden');
   const [source] = useState({ uri: url }); // one object, so the page isn't reloaded on each render
   const [finds, setFinds] = useState<Found[]>([]);
@@ -102,10 +110,11 @@ export function Finder({ s, url, onSent, onClose, showSignal, onVisible }: Props
       await playFound(s, f, subtitles(finds), title);
       onSent(`Kodi'de açıldı: ${describe(f)}`);
     } catch (e: any) {
-      done.current = false;
-      setBusy(false);
       setError(e.message);
       show();
+    } finally {
+      done.current = false; // the browser stays: another video can be sent from it later
+      setBusy(false);
     }
   };
 
@@ -122,32 +131,29 @@ export function Finder({ s, url, onSent, onClose, showSignal, onVisible }: Props
   };
   const backEvent = useEffectEvent(back);
   useEffect(() => {
-    if (phase !== 'visible') return;
+    if (open) return;
+    web.current?.injectJavaScript('window.__skPause && window.__skPause(); true;');
+  }, [open]);
+  useEffect(() => {
+    if (phase !== 'visible' || !open) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       backEvent();
       return true;
     });
     return () => sub.remove();
-  }, [phase]);
+  }, [phase, open]);
   const showEvent = useEffectEvent(show);
   useEffect(() => {
     if (showSignal) showEvent();
   }, [showSignal]);
 
-  // The hidden search: send when a real stream settles, else show the page.
-  const step = useEffectEvent(() => {
+  // The hidden search: show the list when a real stream has settled, or after a while.
+  const step = useEffectEvent((now: number) => {
     if (phase === 'visible' || done.current || busy) return;
-    const now = Date.now();
-    const pick = autoPick(finds, helper.enabled, now);
-    if (pick) {
-      send(pick);
-      return;
-    }
-    const waited = now - started.current;
-    if (phase === 'hidden' && waited > HIDDEN_MS) show();
+    if (autoPick(finds, helper.enabled, now) || now - started.current > HIDDEN_MS) show();
   });
   useEffect(() => {
-    const id = setInterval(() => step(), TICK_MS);
+    const id = setInterval(() => step(Date.now()), TICK_MS);
     return () => clearInterval(id);
   }, []);
 
@@ -170,7 +176,15 @@ export function Finder({ s, url, onSent, onClose, showSignal, onVisible }: Props
   };
   const sized = useRef(new Set<string>());
 
-  const hidden = phase !== 'visible';
+  // This visit in the history, kept up to date while the page finds more.
+  const visitId = useRef(0);
+  useEffect(() => {
+    if (!finds.some(f => !f.ad && f.kind !== SUBTITLE)) return;
+    visitId.current ||= Date.now();
+    saveVisit({ id: visitId.current, page: url, title, at: visitId.current, items: finds });
+  }, [finds, title, url]);
+
+  const hidden = phase !== 'visible' || !open;
   const list = ranked(finds, helper.enabled);
 
   return (
@@ -239,6 +253,13 @@ export function Finder({ s, url, onSent, onClose, showSignal, onVisible }: Props
           }}
           onNavigationStateChange={n => {
             setCanGoBack(n.canGoBack);
+            // Another page (the next episode): its own finds and its own visit in the history.
+            if (loaded.current && /^https?:/i.test(n.url) && n.url.split('#')[0] !== current.split('#')[0]) {
+              setFinds([]);
+              sized.current.clear();
+              visitId.current = 0;
+              setTitle('');
+            }
             if (/^https?:/i.test(n.url)) setCurrent(n.url);
             if (n.title) setTitle(n.title.slice(0, 200));
           }}
@@ -288,6 +309,28 @@ export function Finder({ s, url, onSent, onClose, showSignal, onVisible }: Props
           </View>
         )}
       </SafeAreaView>
+    </View>
+  );
+}
+
+// The browser put away after a send: back to it, or close it.
+export function BrowserBar({ url, onOpen, onClose }: { url: string; onOpen: () => void; onClose: () => void }) {
+  let label = url;
+  try {
+    label = new URL(url).host;
+  } catch {}
+  return (
+    <View style={styles.status}>
+      <Ionicons name="globe-outline" size={22} color={c.muted} />
+      <Text style={[styles.text, { flex: 1 }]} numberOfLines={1}>
+        {label}
+      </Text>
+      <Pressable onPress={onOpen} accessibilityRole="button" hitSlop={8} style={styles.statusBtn}>
+        <Text style={styles.statusBtnText}>Tarayıcıya dön</Text>
+      </Pressable>
+      <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Tarayıcıyı kapat" hitSlop={8} style={styles.icon}>
+        <Ionicons name="close" size={22} color={c.muted} />
+      </Pressable>
     </View>
   );
 }

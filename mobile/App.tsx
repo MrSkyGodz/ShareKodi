@@ -4,22 +4,25 @@ import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { saveVisit } from './src/history';
+import { HistoryTab } from './src/ui/HistoryTab';
 import { KodiSettings, KodiStatus, kodiStatus, openVideo, pageUrl, resolveLink } from './src/kodi';
 import { useSettings } from './src/settings';
 import { c } from './src/theme';
 import { NONE, Note } from './src/ui/common';
 import { tick } from './src/ui/feedback';
-import { Finder, FinderStatus } from './src/ui/Finder';
+import { BrowserBar, Finder, FinderStatus } from './src/ui/Finder';
 import { PlayingTab } from './src/ui/PlayingTab';
 import { RemoteTab } from './src/ui/RemoteTab';
 import { SendTab } from './src/ui/SendTab';
 import { SettingsScreen } from './src/ui/SettingsScreen';
 
-type Tab = 'playing' | 'remote' | 'send';
+type Tab = 'playing' | 'remote' | 'send' | 'history';
 const TABS: { id: Tab; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { id: 'playing', label: 'Oynatılan', icon: 'play-circle-outline' },
   { id: 'remote', label: 'Kumanda', icon: 'radio-button-on-outline' },
   { id: 'send', label: 'Gönder', icon: 'paper-plane-outline' },
+  { id: 'history', label: 'Geçmiş', icon: 'time-outline' },
 ];
 const POLL_MS = 1500;
 
@@ -35,6 +38,7 @@ export default function App() {
   // A page being searched for its video: hidden at first, shown when needed.
   const [page, setPage] = useState<{ url: string; id: number } | null>(null);
   const [pageShown, setPageShown] = useState(false);
+  const [browserOpen, setBrowserOpen] = useState(true); // false: put away after a send, still loaded
   const [showSignal, setShowSignal] = useState(0);
   const busy = useRef(false);
 
@@ -89,12 +93,14 @@ export default function App() {
       setSendNote({ kind: 'idle', text: 'Sayfada video aranıyor…' });
       setPageShown(false);
       setShowSignal(0);
+      setBrowserOpen(true);
       setPage({ url, id: Date.now() });
       return;
     }
     setSendNote({ kind: 'idle', text: 'Gönderiliyor…' });
     try {
       await openVideo(settings, r.file);
+      saveVisit({ id: Date.now(), page: raw.trim(), title: r.label, at: Date.now(), items: [] });
       setSendNote({ kind: 'ok', text: `${r.label} Kodi'de açıldı.` });
       setLink('');
       setTab('playing');
@@ -182,11 +188,25 @@ export default function App() {
               <PlayingTab s={settings} status={status} run={run} goSend={() => setTab('send')} />
             ) : tab === 'remote' ? (
               <RemoteTab run={run} />
+            ) : tab === 'history' ? (
+              <HistoryTab
+                s={settings}
+                onOpen={page => send(page)}
+                onSent={text => {
+                  setToast(text);
+                  setTab('playing');
+                  setTimeout(refresh, 800);
+                }}
+                onError={setToast}
+              />
             ) : (
               <SendTab link={link} setLink={setLink} note={sendNote} onSend={() => send(link)} />
             )}
           </View>
 
+          {page && pageShown && !browserOpen ? (
+            <BrowserBar url={page.url} onOpen={() => setBrowserOpen(true)} onClose={() => setPage(null)} />
+          ) : null}
           {page && !pageShown ? (
             <FinderStatus onShow={() => setShowSignal(n => n + 1)} onCancel={() => {
                 setPage(null);
@@ -232,6 +252,7 @@ export default function App() {
             s={settings}
             url={page.url}
             showSignal={showSignal}
+            open={browserOpen}
             onVisible={() => {
               setPageShown(true);
               setSendNote({ kind: 'idle', text: '' });
@@ -241,7 +262,7 @@ export default function App() {
               setSendNote({ kind: 'idle', text: '' });
             }}
             onSent={text => {
-              setPage(null);
+              setBrowserOpen(false);
               setSendNote({ kind: 'ok', text });
               setLink('');
               setTab('playing');
