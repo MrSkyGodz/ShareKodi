@@ -64,13 +64,15 @@ export function parseFound(raw: unknown): Found | null {
   };
 }
 
-// Adds a find, or upgrades an earlier one with the same address when this one carries text.
+// Adds a find, or upgrades an earlier one with the same address when this one carries
+// text or a quality note, as the extension's background.js does.
 export function addFound(list: Found[], f: Found): Found[] {
   const i = list.findIndex(x => x.url === f.url && x.kind === f.kind);
   if (i >= 0) {
-    if (!f.content || list[i].content) return list;
     const next = list.slice();
-    next[i] = { ...list[i], content: f.content, how: f.how, note: f.note || list[i].note };
+    if (f.content && !list[i].content) next[i] = { ...list[i], content: f.content, how: f.how, note: f.note || list[i].note };
+    else if (f.note && !list[i].note) next[i] = { ...list[i], note: f.note };
+    else return list;
     return next;
   }
   return list.length >= MAX_FINDS ? list : [...list, f];

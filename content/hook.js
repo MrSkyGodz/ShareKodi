@@ -66,14 +66,19 @@
       if (!url) return;
       const abs = new URL(url, location.href).href;
       const allowed = /^https?:/i.test(abs) || (abs.startsWith('blob:') && extra.content);
-      // A find that carries playlist text may upgrade an earlier plain one with the same address.
-      const key = extra.content ? 'content:' + abs : abs;
+      // A find that carries playlist text or a quality note may upgrade an earlier plain one.
+      const key = extra.content ? 'content:' + abs : extra.note ? 'note:' + abs : abs;
       if (!allowed || sent.has(key)) return;
       sent.add(key);
       sent.add(abs);
       window.dispatchEvent(new CustomEvent('sharekodi:found', {
         detail: JSON.stringify({ url: abs, kind: kind || '', how, ...extra })
       }));
+      // A playlist address the page never fetched itself (a native player's src, page code):
+      // fetch it once, through the fetch hook below, to read its qualities.
+      if (how !== 'istek' && how !== 'gizli liste' && !extra.note && /^https?:/i.test(abs) && M3U8_URL_RE.test(abs)) {
+        setTimeout(() => { window.fetch(abs).catch(() => {}); }, 0);
+      }
     } catch { /* bad URL */ }
   }
 
@@ -153,7 +158,12 @@
     const inMemory = !/^https?:/i.test(url);
     const base = inMemory ? location.href : url;
     reportSubtitleTracks(text, base);
-    if (!inMemory) return;
+    if (!inMemory) {
+      // A master playlist with a real address: note its best quality ("res=1920x1080").
+      const v = bestVariant(text, base);
+      if (v && v.resolution) report(url, 'HLS', 'liste', { note: 'res=' + v.resolution });
+      return;
+    }
 
     // The whole playlist travels along: the Kodi helper can play it as it is
     // (all qualities, separate audio, subtitles). Without the helper, Kodi gets the

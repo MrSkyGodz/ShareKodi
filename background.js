@@ -58,6 +58,11 @@ async function addMedia(tabId, entry) {
       Object.assign(existing, { content: entry.content, how: entry.how, note: entry.note || existing.note, lang: existing.lang || entry.lang || '' });
       scheduleSave(media);
       recordHistory(tabId, existing).catch(() => {});
+    } else if (entry.note && !existing.note) {
+      // The same playlist again with its quality read from it.
+      existing.note = entry.note;
+      scheduleSave(media);
+      recordHistory(tabId, existing).catch(() => {});
     }
     return;
   }
