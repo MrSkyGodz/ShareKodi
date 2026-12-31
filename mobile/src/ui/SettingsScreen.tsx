@@ -1,0 +1,175 @@
+import { Ionicons } from '@expo/vector-icons';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Found, scan } from '../discover';
+import { KodiSettings, kodiVersion } from '../kodi';
+import { c } from '../theme';
+import { Button, Card, Label, NONE, Note, NoteText, ui } from './common';
+import { tick } from './feedback';
+
+type Form = { host: string; port: string; user: string; pass: string };
+
+// Kodi connection, with network discovery like the extension's options page.
+// Picking a found Kodi fills the form; nothing is saved until "Kaydet".
+export function SettingsScreen({ s, onSave }: { s: KodiSettings; onSave: (s: KodiSettings) => Promise<void> }) {
+  const [form, setForm] = useState<Form>({ ...s, port: String(s.port) });
+  const [note, setNote] = useState<Note>(NONE);
+  const [found, setFound] = useState<Found[]>([]);
+  const [scanning, setScanning] = useState(false);
+  const [step, setStep] = useState('');
+  const stop = useRef(false);
+  const passRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+
+  const parsed = (f: Form = form): KodiSettings => ({
+    host: f.host.trim().replace(/^https?:\/\//, '').replace(/[:/].*$/, ''),
+    port: Number(f.port) || 8080,
+    user: f.user.trim(),
+    pass: f.pass,
+  });
+
+  const test = async (f: Form = form) => {
+    setNote({ kind: 'idle', text: 'Deneniyor…' });
+    try {
+      setNote({ kind: 'ok', text: `Bağlandı: ${await kodiVersion(parsed(f))}` });
+    } catch (e: any) {
+      setNote({ kind: 'err', text: e.message });
+    }
+  };
+
+  const search = async () => {
+    stop.current = false;
+    setScanning(true);
+    setFound([]);
+    setNote(NONE);
+    const port = Number(form.port) || 8080;
+    let n = 0;
+    await scan({
+      port,
+      savedHost: form.host,
+      stop: () => stop.current,
+      onStep: setStep,
+      onFound: f => {
+        n++;
+        setFound(list => [...list, f]);
+      },
+    });
+    if (stop.current) return;
+    setScanning(false);
+    setStep(n ? '' : `Port ${port} üzerinde Kodi bulunamadı. Kodi açık mı, uzaktan kontrol izni verildi mi? Port farklıysa yukarıda değiştirip tekrar ara.`);
+  };
+
+  const pick = (f: Found) => {
+    tick();
+    const next = { ...form, host: f.host, port: String(f.port) };
+    setForm(next);
+    if (f.open || next.pass) test(next);
+    else {
+      setNote({ kind: 'idle', text: `${f.host} şifre istiyor. Kodi'deki şifreyi gir, sonra Kaydet.` });
+      passRef.current?.focus();
+    }
+  };
+
+  // First run: start looking right away. Stop the scan when the screen closes.
+  useEffect(() => {
+    const first = s.host ? null : setTimeout(search, 0);
+    return () => {
+      if (first) clearTimeout(first);
+      stop.current = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const field = (key: keyof Form, label: string, extra: object = {}) => (
+    <View style={{ gap: 6 }}>
+      <Label>{label}</Label>
+      <TextInput
+        style={ui.input}
+        value={form[key]}
+        onChangeText={v => setForm({ ...form, [key]: v })}
+        placeholderTextColor={c.muted}
+        autoCapitalize="none"
+        autoCorrect={false}
+        accessibilityLabel={label}
+        {...extra}
+      />
+    </View>
+  );
+
+  return (
+    <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
+      <Card>
+        <View style={ui.row}>
+          <Text style={styles.cardTitle}>{"Ağdaki Kodi'ler"}</Text>
+          {scanning ? <ActivityIndicator color={c.led} /> : null}
+        </View>
+        {found.map(f => (
+          <Pressable
+            key={f.host}
+            onPress={() => pick(f)}
+            accessibilityRole="button"
+            accessibilityLabel={`${f.host} seç`}
+            style={({ pressed }) => [styles.found, pressed && { backgroundColor: c.keyHi }]}
+          >
+            <Ionicons name="tv-outline" size={22} color={c.ink} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.foundHost}>{`${f.host}:${f.port}`}</Text>
+              <Text style={[styles.foundState, { color: f.open ? c.good : c.led }]}>{f.open ? 'Şifresiz' : 'Şifre istiyor'}</Text>
+            </View>
+            <Text style={styles.pick}>Seç</Text>
+          </Pressable>
+        ))}
+        {step ? <Text style={ui.note}>{step}</Text> : null}
+        {scanning ? (
+          <Button
+            title="Durdur"
+            onPress={() => {
+              stop.current = true;
+              setScanning(false);
+              setStep('Durduruldu.');
+            }}
+          />
+        ) : (
+          <Button title={found.length ? 'Tekrar ara' : "Ağda Kodi ara"} onPress={search} />
+        )}
+      </Card>
+
+      <Card>
+        {field('host', 'Kodi adresi', { placeholder: '192.168.1.50', keyboardType: 'url' })}
+        {field('port', 'Port', { placeholder: '8080', keyboardType: 'number-pad' })}
+        {field('user', 'Kullanıcı adı', { placeholder: 'kodi' })}
+        <View style={{ gap: 6 }}>
+          <Label>Şifre</Label>
+          <TextInput
+            ref={passRef}
+            style={ui.input}
+            value={form.pass}
+            onChangeText={v => setForm({ ...form, pass: v })}
+            secureTextEntry
+            autoCapitalize="none"
+            autoCorrect={false}
+            accessibilityLabel="Şifre"
+          />
+        </View>
+        <View style={ui.row}>
+          <Button title="Bağlantıyı test et" onPress={() => test()} />
+          <Button title="Kaydet" primary flex onPress={() => onSave(parsed())} />
+        </View>
+        <NoteText note={note} />
+      </Card>
+
+      <Text style={[ui.help, { paddingHorizontal: 4 }]}>
+        {'Kodi\'de: Ayarlar → Hizmetler → Kontrol → "HTTP üzerinden uzaktan kontrole izin ver". ' +
+          'Tarama sırasında şifre gönderilmez.'}
+      </Text>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { padding: 20, gap: 16, paddingBottom: 40 },
+  cardTitle: { color: c.ink, fontSize: 17, fontWeight: '700', flex: 1 },
+  found: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: c.body, borderRadius: 12, padding: 12, minHeight: 56 },
+  foundHost: { color: c.ink, fontSize: 16, fontWeight: '600' },
+  foundState: { fontSize: 13 },
+  pick: { color: c.led, fontSize: 15, fontWeight: '700' },
+});

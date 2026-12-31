@@ -1,0 +1,68 @@
+import { Ionicons } from '@expo/vector-icons';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { c } from '../theme';
+import { tick } from './feedback';
+import type { Dir } from './TouchPad';
+
+const SIZE = 236;
+const ARM = 72;
+const OK = 92;
+const MID = (SIZE - ARM) / 2;
+
+// One round pad like a TV remote's: four arrows around a central OK.
+export function DPad({ onMove, onSelect }: { onMove: (d: Dir) => void; onSelect: () => void }) {
+  const arrow = (d: Dir, icon: keyof typeof Ionicons.glyphMap, label: string, pos: object) => (
+    <Pressable
+      onPress={() => {
+        tick();
+        onMove(d);
+      }}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => [styles.arm, pos, pressed && styles.pressed]}
+    >
+      <Ionicons name={icon} size={30} color={c.ink} />
+    </Pressable>
+  );
+  return (
+    <View style={styles.wrap}>
+      <View style={styles.ring}>
+        {arrow('up', 'chevron-up', 'Yukarı', { top: 4, left: MID })}
+        {arrow('down', 'chevron-down', 'Aşağı', { bottom: 4, left: MID })}
+        {arrow('left', 'chevron-back', 'Sol', { left: 4, top: MID })}
+        {arrow('right', 'chevron-forward', 'Sağ', { right: 4, top: MID })}
+        <Pressable
+          onPress={() => {
+            tick();
+            onSelect();
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="Tamam"
+          style={({ pressed }) => [styles.ok, pressed && styles.okPressed]}
+        >
+          <Text style={styles.okText}>OK</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: { flex: 1, minHeight: 240, alignItems: 'center', justifyContent: 'center' },
+  ring: { width: SIZE, height: SIZE, borderRadius: SIZE / 2, backgroundColor: c.key },
+  arm: { position: 'absolute', width: ARM, height: ARM, borderRadius: ARM / 2, alignItems: 'center', justifyContent: 'center' },
+  pressed: { backgroundColor: c.keyHi },
+  ok: {
+    position: 'absolute',
+    left: (SIZE - OK) / 2,
+    top: (SIZE - OK) / 2,
+    width: OK,
+    height: OK,
+    borderRadius: OK / 2,
+    backgroundColor: c.led,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  okPressed: { backgroundColor: c.ledHi },
+  okText: { color: c.ledInk, fontSize: 20, fontWeight: '800' },
+});

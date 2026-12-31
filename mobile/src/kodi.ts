@@ -15,8 +15,7 @@ function base64(text: string): string {
 
 export async function kodiRpc<T = any>(s: KodiSettings, method: string, params?: object): Promise<T> {
   if (!s.host) throw new KodiError('Kodi adresi girilmedi.');
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (s.user || s.pass) headers.Authorization = 'Basic ' + base64(`${s.user}:${s.pass}`);
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', ...authHeaders(s) };
 
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 6000);
@@ -128,17 +127,46 @@ export const remote = {
   volUp: (s: KodiSettings) => kodiRpc(s, 'Application.SetVolume', { volume: 'increment' }),
   volDown: (s: KodiSettings) => kodiRpc(s, 'Application.SetVolume', { volume: 'decrement' }),
   mute: (s: KodiSettings) => kodiRpc(s, 'Application.SetMute', { mute: 'toggle' }),
+  setVolume: (s: KodiSettings, v: number) => kodiRpc(s, 'Application.SetVolume', { volume: Math.max(0, Math.min(100, Math.round(v))) }),
 };
 
-export type NowPlaying = { title: string; time: number; total: number; paused: boolean } | null;
+// Jump to an absolute position (dragging the progress bar).
+export function seekTo(s: KodiSettings, seconds: number) {
+  const t = Math.max(0, Math.round(seconds));
+  return withPlayer(s, 'Player.Seek', {
+    value: { time: { hours: Math.floor(t / 3600), minutes: Math.floor((t % 3600) / 60), seconds: t % 60, milliseconds: 0 } },
+  });
+}
+
+export type NowPlaying = {
+  title: string;
+  time: number;
+  total: number; // 0 for live streams
+  paused: boolean;
+  art: string | null; // Kodi image URL (needs the auth header)
+} | null;
+
+export type KodiStatus = { playing: NowPlaying; volume: number; muted: boolean };
 
 const secs = (t: any) => (t ? t.hours * 3600 + t.minutes * 60 + t.seconds : 0);
+
+export function authHeaders(s: KodiSettings): Record<string, string> {
+  return s.user || s.pass ? { Authorization: 'Basic ' + base64(`${s.user}:${s.pass}`) } : {};
+}
+
+// Kodi serves artwork through /image/<the image:// path, URL-encoded>. Kodi's own default icons are skipped.
+function artUrl(s: KodiSettings, it: any): string | null {
+  const a = it?.art || {};
+  const src: string | undefined = a.poster || a.thumb || a['tvshow.poster'] || a.fanart || it?.thumbnail;
+  if (!src || /^image:\/\/Default/i.test(src)) return null;
+  return `http://${s.host}:${s.port}/image/${encodeURIComponent(src)}`;
+}
 
 export async function nowPlaying(s: KodiSettings): Promise<NowPlaying> {
   const id = await activePlayer(s);
   if (id == null) return null;
   const [item, props] = await Promise.all([
-    kodiRpc(s, 'Player.GetItem', { playerid: id, properties: ['title', 'showtitle', 'file'] }),
+    kodiRpc(s, 'Player.GetItem', { playerid: id, properties: ['title', 'showtitle', 'file', 'art', 'thumbnail'] }),
     kodiRpc(s, 'Player.GetProperties', { playerid: id, properties: ['time', 'totaltime', 'speed'] }),
   ]);
   const it = item?.item || {};
@@ -147,5 +175,14 @@ export async function nowPlaying(s: KodiSettings): Promise<NowPlaying> {
     time: secs(props?.time),
     total: secs(props?.totaltime),
     paused: props?.speed === 0,
+    art: artUrl(s, it),
   };
+}
+
+export async function kodiStatus(s: KodiSettings): Promise<KodiStatus> {
+  const [playing, app] = await Promise.all([
+    nowPlaying(s),
+    kodiRpc(s, 'Application.GetProperties', { properties: ['volume', 'muted'] }),
+  ]);
+  return { playing, volume: app?.volume ?? 0, muted: !!app?.muted };
 }
