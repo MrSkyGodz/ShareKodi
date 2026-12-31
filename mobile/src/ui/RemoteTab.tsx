@@ -22,17 +22,15 @@ const MOVE: Record<Dir, (s: KodiSettings) => Promise<unknown>> = {
 export function RemoteTab({ run }: { run: (fn: (s: KodiSettings) => Promise<unknown>) => void }) {
   const [mode, setMode] = usePref<Mode>('remoteMode', 'pad');
   const typing = useKeyboardVisible();
-  // With the keyboard up, the first swipe or tap on the pad only puts the keyboard away.
-  const onMove = (d: Dir) => (typing ? Keyboard.dismiss() : run(MOVE[d]));
-  const onSelect = () => (typing ? Keyboard.dismiss() : run(remote.select));
+  const onMove = (d: Dir) => run(MOVE[d]);
+  const onSelect = () => run(remote.select);
   const [text, setText] = useState('');
   const type = () => {
     const t = text.trim();
     if (!t) return;
     tick();
     run(k => sendText(k, t));
-    setText('');
-    Keyboard.dismiss(); // Kodi closes its keyboard on the text, so does the phone
+    setText(''); // the phone's keyboard stays up for the next text
   };
 
   return (
@@ -79,6 +77,7 @@ export function RemoteTab({ run }: { run: (fn: (s: KodiSettings) => Promise<unkn
           placeholder="Kodi'ye yazı gönder (arama, klavye)"
           placeholderTextColor={c.muted}
           returnKeyType="send"
+          submitBehavior="submit"
           autoCorrect={false}
           accessibilityLabel="Kodi'ye gönderilecek yazı"
           style={styles.typeInput}
@@ -86,6 +85,11 @@ export function RemoteTab({ run }: { run: (fn: (s: KodiSettings) => Promise<unkn
         <Pressable onPress={type} accessibilityRole="button" accessibilityLabel="Yazıyı gönder" style={styles.typeBtn}>
           <Ionicons name="send" size={20} color={c.led} />
         </Pressable>
+        {typing ? (
+          <Pressable onPress={() => Keyboard.dismiss()} accessibilityRole="button" accessibilityLabel="Klavyeyi kapat" style={styles.typeBtn}>
+            <Ionicons name="chevron-down" size={22} color={c.muted} />
+          </Pressable>
+        ) : null}
       </View>
     </View>
   );
