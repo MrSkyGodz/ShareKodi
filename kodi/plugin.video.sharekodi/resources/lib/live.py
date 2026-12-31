@@ -37,6 +37,10 @@ UDP_PACE_BPS = 20_000_000     # send to Kodi at most this fast: a keyframe sent 
 UDP_PACE_SLEEP_MIN = 0.002    # seconds; shorter waits are saved up (the OS can't sleep that briefly)
 TV_STATE_EVERY = 1.0          # seconds between {"tv": ...} messages
 KEYFRAME_AFTER_PLAY = 0.5     # seconds after telling Kodi to play, ask the browser for a picture
+CLIENT_SILENT_MAX = 10.0      # seconds without a byte from the browser: it is gone, end the session
+                              # (the browser sends a picture at least every 200 ms)
+REPLAY_CHECK_AFTER = 1.0      # seconds to wait after Kodi's player ran dry before reopening the stream,
+                              # so a video the user started meanwhile is not replaced
 
 
 def log(msg):
@@ -78,15 +82,16 @@ def close_socket(s):
 
 
 class LiveSession(object):
-    def __init__(self, token, port, play=None, stop=None, tv_state=None):
+    def __init__(self, token, port, play=None, stop=None, tv_state=None, is_busy=None):
         self.token = str(token)
         self.port = int(port)
-        self.play, self.stop_player, self.tv_state = play, stop, tv_state
+        self.play, self.stop_player, self.tv_state, self.is_busy = play, stop, tv_state, is_busy
         self.url = 'udp://127.0.0.1:%d?timeout=%d&buffer_size=%d&overrun_nonfatal=1' % (
             self.port + 1, int(UDP_READ_TIMEOUT * 1e6), UDP_RECV_BUFFER)
         self.closed = False
         self.received = 0
         self.conn = None
+        self.playing = False      # Kodi was told to play this session's stream
         self.next_send = 0.0      # pacing: when the next datagram may go
         self.lock = threading.Lock()
         self.udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -143,7 +148,7 @@ class LiveSession(object):
         accept = base64.b64encode(hashlib.sha1(headers['sec-websocket-key'].encode() + WS_GUID).digest()).decode()
         c.sendall(('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n'
                    'Sec-WebSocket-Accept: %s\r\n\r\n' % accept).encode())
-        c.settimeout(None)
+        c.settimeout(CLIENT_SILENT_MAX)
         c.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         return True
 
@@ -195,9 +200,22 @@ class LiveSession(object):
             time.sleep(wait)
 
     def start_player(self):
+        self.playing = True
         self.play(self.url)
         time.sleep(KEYFRAME_AFTER_PLAY)
         self.send_text({'kf': True})
+
+    def replay(self):
+        """Kodi's player gives up after UDP_READ_TIMEOUT without data (a long Wi-Fi stall):
+        open the stream again, unless the user started something else meanwhile."""
+        time.sleep(REPLAY_CHECK_AFTER)
+        if self.closed:
+            return
+        if self.is_busy and self.is_busy():
+            self.close()
+            return
+        log('stream ran dry, reopening')
+        self.start_player()
 
     def close(self):
         if self.closed:
@@ -235,6 +253,33 @@ def _stop(url):
         pass
 
 
+def _is_busy():
+    try:
+        return xbmc.Player().isPlaying()
+    except RuntimeError:
+        return False
+
+
+if xbmc:
+    class _Watch(xbmc.Player):
+        """Kodi tells us how our stream's playback ended."""
+
+        def onPlayBackStopped(self):  # the user stopped it on the TV: end the sharing too
+            s = _session
+            if s and s.playing and not s.closed:
+                log('stopped on the TV')
+                threading.Thread(target=s.close, daemon=True).start()
+
+        def onPlayBackEnded(self):    # the stream ran dry
+            s = _session
+            if s and s.playing and not s.closed:
+                threading.Thread(target=s.replay, daemon=True).start()
+
+        onPlayBackError = onPlayBackEnded
+
+_watch = None
+
+
 def _tv_state():
     try:
         return {'playing': xbmc.Player().isPlayingVideo()}
@@ -244,7 +289,7 @@ def _tv_state():
 
 def start(data):
     """Called on the live-start notification."""
-    global _session
+    global _session, _watch
     token = str(data.get('token', ''))
     port = int(data.get('port', 0) or 0)
     if len(token) < 24 or not 1024 < port < 65000:
@@ -253,7 +298,8 @@ def start(data):
         if _session:
             _session.close()
         try:
-            _session = LiveSession(token, port, play=_play, stop=_stop, tv_state=_tv_state)
+            _watch = _watch or _Watch()
+            _session = LiveSession(token, port, play=_play, stop=_stop, tv_state=_tv_state, is_busy=_is_busy)
         except Exception as e:  # noqa: shown on the TV, the browser only sees a timeout
             _session = None
             log('could not start: %s' % e)
