@@ -28,17 +28,10 @@ except ImportError:  # standalone test
 WS_GUID = b'258EAFA5-E914-47DA-95CA-C5AB0DC85B11'   # fixed by the WebSocket standard (RFC 6455)
 CONNECT_WAIT = 30.0           # seconds the listener waits for the browser, then closes
 BIND_TRIES, BIND_WAIT = 10, 0.3   # an earlier session may still be letting go of the port
-UDP_CHUNK = 348 * 188         # whole 188-byte TS packets per datagram, as large as UDP allows (65424 bytes).
-                              # Only loopback, so no fragmentation. Android's ffmpeg has no reader thread, so
-                              # the kernel's receive buffer is all there is, and it charges ~2.3 KB per datagram:
-                              # 1316-byte datagrams filled it at half its size and a keyframe's tail was lost.
-                              # FFmpeg reads up to 65536 bytes per datagram (udp.c, UDP_MAX_PKT_SIZE).
+UDP_CHUNK = 348 * 188         # whole 188-byte TS packets per datagram, as large as UDP allows (loopback only)
 UDP_READ_TIMEOUT = 3.0        # seconds without data before Kodi's player stops by itself
                               # (without it the player waits forever on a dead stream and Kodi hangs)
 UDP_RECV_BUFFER = 8 * 1024 * 1024   # asked of Kodi's reader (Android may grant less)
-UDP_PACE_BPS = 20_000_000     # send to Kodi at most this fast: a keyframe sent in one burst overflows
-                              # the TV's UDP receive buffer and the lost packets show as broken picture
-UDP_PACE_SLEEP_MIN = 0.002    # seconds; shorter waits are saved up (the OS can't sleep that briefly)
 TV_STATE_EVERY = 1.0          # seconds between {"tv": ...} messages
 KEYFRAME_AFTER_PLAY = 0.5     # seconds after telling Kodi to play, ask the browser for a picture
 CLIENT_SILENT_MAX = 10.0      # seconds without a byte from the browser: it is gone, end the session
@@ -73,20 +66,6 @@ def read_exact(sock, n):
     return bytes(buf)
 
 
-def udp_drops(port):
-    """Datagrams the kernel threw away because Kodi's UDP socket on this port was full
-    (the last column of /proc/net/udp). None when the system does not let us read it."""
-    try:
-        with open('/proc/net/udp') as f:
-            for line in f:
-                cols = line.split()
-                if len(cols) > 12 and cols[1].endswith(':%04X' % port):
-                    return int(cols[-1])
-    except (OSError, ValueError):
-        pass
-    return None
-
-
 def close_socket(s):
     """On Linux close() alone does not wake a thread blocked in accept()/recv(), and the port
     stays taken until that call returns: shut it down first."""
@@ -110,7 +89,6 @@ class LiveSession(object):
         self.received = 0
         self.conn = None
         self.playing = False      # Kodi was told to play this session's stream
-        self.next_send = 0.0      # pacing: when the next datagram may go
         self.lock = threading.Lock()
         self.udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.lsock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -201,10 +179,8 @@ class LiveSession(object):
             if not binary:          # Chrome splits large messages into a 0x2 frame and 0x0 continuations
                 continue
             for i in range(0, len(payload), UDP_CHUNK):
-                chunk = payload[i:i + UDP_CHUNK]
-                self.pace(len(chunk))
                 try:
-                    self.udp.sendto(chunk, ('127.0.0.1', self.port + 1))
+                    self.udp.sendto(payload[i:i + UDP_CHUNK], ('127.0.0.1', self.port + 1))
                 except OSError:
                     pass
             if not self.received and self.play:
@@ -213,18 +189,7 @@ class LiveSession(object):
             now = time.time()
             if self.tv_state and now - last_state >= TV_STATE_EVERY:
                 last_state = now
-                state = self.tv_state()
-                drops = udp_drops(self.port + 1)
-                if drops is not None:
-                    state['drops'] = drops
-                self.send_text({'tv': state})
-
-    def pace(self, nbytes):
-        now = time.monotonic()
-        self.next_send = max(self.next_send, now) + nbytes * 8.0 / UDP_PACE_BPS
-        wait = self.next_send - time.monotonic() - nbytes * 8.0 / UDP_PACE_BPS
-        if wait >= UDP_PACE_SLEEP_MIN:
-            time.sleep(wait)
+                self.send_text({'tv': self.tv_state()})
 
     def start_player(self):
         self.playing = True
