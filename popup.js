@@ -211,9 +211,14 @@ async function loadVideos(tab) {
   renderVideos();
 }
 
-// ---------------------------------------------------------------- live tab sharing (prototype)
+// ---------------------------------------------------------------- live tab sharing
 
 async function liveToggle() {
+  $('liveBtn').disabled = true;  // a double click must not start two sessions
+  try { await liveToggleNow(); } finally { $('liveBtn').disabled = false; }
+}
+
+async function liveToggleNow() {
   const r = await msg({ type: 'liveState' });
   if (r.ok && (r.result.state === 'live' || r.result.state === 'connecting')) {
     await msg({ type: 'liveStop' });
@@ -229,10 +234,8 @@ async function liveToggle() {
     setStatus(t('live_err_capture') + ' ' + e.message, 'error');
     return;
   }
-  $('liveBtn').disabled = true;
   setStatus(t('live_connecting'));
   const res = await msg({ type: 'liveStart', tabId: tab.id, streamId });
-  $('liveBtn').disabled = false;
   if (res.ok) setStatus('');
   else setStatus(res.error, 'error');
   refreshLive();

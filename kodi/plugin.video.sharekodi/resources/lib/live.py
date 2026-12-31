@@ -34,6 +34,9 @@ UDP_READ_TIMEOUT = 3.0        # seconds without data before Kodi's player stops 
 UDP_RECV_BUFFER = 8 * 1024 * 1024   # asked of Kodi's reader (Android may grant less)
 TV_STATE_EVERY = 1.0          # seconds between {"tv": ...} messages
 KEYFRAME_AFTER_PLAY = 0.5     # seconds after telling Kodi to play, ask the browser for a picture
+PLAY_GRACE = 3.0              # seconds after play() in which a "stopped" belongs to what played before
+REPLAY_LIMIT, REPLAY_WINDOW = 3, 15.0   # reopening failed this many times within this many seconds: give up
+MAX_FRAME = 8 * 1024 * 1024   # bytes; Chrome sends at most a few hundred KB per frame
 CLIENT_SILENT_MAX = 10.0      # seconds without a byte from the browser: it is gone, end the session
                               # (the browser sends a picture at least every 200 ms)
 REPLAY_CHECK_AFTER = 1.0      # seconds to wait after Kodi's player ran dry before reopening the stream,
@@ -89,6 +92,8 @@ class LiveSession(object):
         self.received = 0
         self.conn = None
         self.playing = False      # Kodi was told to play this session's stream
+        self.play_at = 0.0
+        self.replays = []         # when the stream was reopened
         self.lock = threading.Lock()
         self.udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.lsock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -166,6 +171,8 @@ class LiveSession(object):
                 n = struct.unpack('>H', read_exact(c, 2))[0]
             elif n == 127:
                 n = struct.unpack('>Q', read_exact(c, 8))[0]
+            if n > MAX_FRAME:
+                raise ConnectionError('frame too large')
             key = read_exact(c, 4) if b2 & 0x80 else None
             payload = read_exact(c, n) if n else b''
             if key:
@@ -193,6 +200,7 @@ class LiveSession(object):
 
     def start_player(self):
         self.playing = True
+        self.play_at = time.monotonic()
         self.play(self.url)
         time.sleep(KEYFRAME_AFTER_PLAY)
         self.send_text({'kf': True})
@@ -204,6 +212,12 @@ class LiveSession(object):
         if self.closed:
             return
         if self.is_busy and self.is_busy():
+            self.close()
+            return
+        now = time.monotonic()
+        self.replays = [t for t in self.replays if now - t < REPLAY_WINDOW] + [now]
+        if len(self.replays) > REPLAY_LIMIT:   # Kodi can't play it: don't loop error toasts
+            log('stream keeps failing, giving up')
             self.close()
             return
         log('stream ran dry, reopening')
@@ -258,7 +272,7 @@ if xbmc:
 
         def onPlayBackStopped(self):  # the user stopped it on the TV: end the sharing too
             s = _session
-            if s and s.playing and not s.closed:
+            if s and s.playing and not s.closed and time.monotonic() - s.play_at > PLAY_GRACE:
                 log('stopped on the TV')
                 threading.Thread(target=s.close, daemon=True).start()
 

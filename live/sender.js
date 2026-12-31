@@ -45,11 +45,20 @@ class LiveSender {
 
     this.ws = new WebSocket(this.wsUrl);
     this.ws.binaryType = 'arraybuffer';
-    await new Promise((ok, fail) => {
-      this.ws.onopen = ok;
-      this.ws.onerror = () => fail(new Error('socket'));
-      setTimeout(() => fail(new Error('socket timeout')), LIVE.socketTimeoutMs);
-    });
+    try {
+      await new Promise((ok, fail) => {
+        this.ws.onopen = ok;
+        this.ws.onerror = () => fail(new Error('socket'));
+        this.openTimer = setTimeout(() => fail(new Error('socket timeout')), LIVE.socketTimeoutMs);
+      });
+    } catch (e) {
+      // a late open would take the helper's only client slot from the next attempt
+      this.ws.onopen = this.ws.onerror = null;
+      this.ws.close();
+      throw e;
+    } finally {
+      clearTimeout(this.openTimer);
+    }
     this.ws.onmessage = e => this.fromHelper(e.data);
     this.ws.onclose = () => this.stop('closed');
 

@@ -39,7 +39,12 @@ chrome.runtime.onMessage.addListener((msg, sender_, reply) => {
         video: { mandatory: { ...constraint.mandatory, ...CAPTURE_MAX } }
       });
       status({ state: 'connecting' });
-      sender = await connect(stream, msg.wsUrl);
+      try {
+        sender = await connect(stream, msg.wsUrl);
+      } catch (e) {
+        stream.getTracks().forEach(t => t.stop());  // release the tab
+        throw e;
+      }
     })().then(() => reply({ ok: true }), e => {
       status({ state: 'stopped', reason: e.message });
       reply({ ok: false, error: e.message });

@@ -741,6 +741,7 @@ function setupAllowed(method, p) {
 const LIVE_PORT = 47801;
 const LIVE_MIN_HELPER = '1.3.5';  // 1.3.5 keeps Chrome's continuation frames (large keyframes)
 let live = { state: 'off' }; // { state, tabId, status, error }
+let liveGen = 0;              // bumped by every start and stop: a start that was stopped meanwhile gives up
 
 function liveToken() {
   const b = crypto.getRandomValues(new Uint8Array(24));
@@ -760,11 +761,13 @@ async function ensureOffscreen() {
 function setLive(next) {
   const prevTab = live.tabId;
   live = next;
-  if (prevTab != null && prevTab !== next.tabId) setBadge(prevTab, 0);
+  const restoreCount = tabId => getMedia().then(m => setBadge(tabId, (m[tabId] || []).length));
+  if (prevTab != null && prevTab !== next.tabId) restoreCount(prevTab);
   if (next.tabId != null) {
     const on = next.state === 'live' || next.state === 'connecting';
     chrome.action.setBadgeBackgroundColor({ tabId: next.tabId, color: on ? '#d93025' : '#666' }).catch(() => {});
-    chrome.action.setBadgeText({ tabId: next.tabId, text: on ? 'TV' : '' }).catch(() => {});
+    if (on) chrome.action.setBadgeText({ tabId: next.tabId, text: 'TV' }).catch(() => {});
+    else restoreCount(next.tabId);
   }
 }
 
@@ -774,27 +777,41 @@ async function liveStart(tabId, streamId) {
     throw new Error(t('live_need_helper', { v: LIVE_MIN_HELPER }));
   }
   if (live.state === 'live' || live.state === 'connecting') await liveStop();
+  const gen = ++liveGen;
   const { host } = await chrome.storage.sync.get({ host: '' });
   const token = liveToken();
   setLive({ state: 'connecting', tabId });
-  await kodiRpc('JSONRPC.NotifyAll', { sender: 'sharekodi', message: 'live-start', data: { token, port: LIVE_PORT } });
-  await ensureOffscreen();
-  const res = await chrome.runtime.sendMessage({
-    target: 'offscreen', type: 'live-start', streamId,
-    wsUrl: `ws://${host}:${LIVE_PORT}/live?t=${token}`
-  });
+  let res;
+  try {
+    await kodiRpc('JSONRPC.NotifyAll', { sender: 'sharekodi', message: 'live-start', data: { token, port: LIVE_PORT } });
+    if (gen !== liveGen) return false;   // stopped while connecting
+    await ensureOffscreen();
+    if (gen !== liveGen) return false;
+    res = await chrome.runtime.sendMessage({
+      target: 'offscreen', type: 'live-start', streamId,
+      wsUrl: `ws://${host}:${LIVE_PORT}/live?t=${token}`
+    });
+  } catch (e) {
+    res = { ok: false, error: e.message };
+  }
+  if (gen !== liveGen) {                 // stopped while the offscreen page was connecting
+    if (res?.ok) await liveStop();
+    return false;
+  }
   if (!res?.ok) {
     setLive({ state: 'off', tabId, error: res?.error || 'error' });
+    await chrome.offscreen.closeDocument().catch(() => {});
     throw new Error(t('live_err_connect', { port: LIVE_PORT }) + (res?.error ? ' (' + res.error + ')' : ''));
   }
   return true;
 }
 
 async function liveStop() {
+  liveGen++;
   await chrome.runtime.sendMessage({ target: 'offscreen', type: 'live-stop' }).catch(() => {});
   kodiRpc('JSONRPC.NotifyAll', { sender: 'sharekodi', message: 'live-stop', data: {} }).catch(() => {});
   setLive({ state: 'off', tabId: live.tabId });
-  chrome.offscreen.closeDocument().catch(() => {});
+  await chrome.offscreen.closeDocument().catch(() => {});
   return true;
 }
 
@@ -862,8 +879,10 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       case 'liveState': return live;
       case 'live-status': {
         const s = msg.status || {};
+        if (live.state === 'off' || s.reason === 'replaced') return true;  // from a session already stopped
         if (s.state === 'stopped') {
-          setLive({ state: 'off', tabId: live.tabId, error: s.reason && !/^(stopped|replaced|done)$/.test(s.reason) ? s.reason : '' });
+          // closed: stopped on the TV; ended: the shared tab was closed. Neither is an error.
+          setLive({ state: 'off', tabId: live.tabId, error: s.reason && !/^(stopped|done|closed|ended)$/.test(s.reason) ? s.reason : '' });
           chrome.offscreen.closeDocument().catch(() => {});
           kodiRpc('JSONRPC.NotifyAll', { sender: 'sharekodi', message: 'live-stop', data: {} }).catch(() => {});
         } else {
