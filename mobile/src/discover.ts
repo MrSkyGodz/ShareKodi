@@ -1,6 +1,9 @@
 // Finds Kodi on the local network, like the extension's options page: Kodi's usual hostnames,
-// then a /24 scan of POST /jsonrpc. The phone knows its own address, so its subnet goes first.
-// The password is never sent while scanning.
+// then a /24 scan. The phone knows its own address, so its subnet goes first.
+// Each host is asked two ways at once: POST /jsonrpc on the web port, and Kodi's JSON-RPC
+// WebSocket on 9090, which needs no password and tells the web port. The web port alone
+// can't be read where a password is set and the 401 reply hangs (Expo Go on iOS), and it
+// only finds Kodi on the port typed in. The password is never sent while scanning.
 import * as Network from 'expo-network';
 
 export type Found = { host: string; port: number; open: boolean };
@@ -32,6 +35,58 @@ export async function probe(host: string, port: number): Promise<Found | null> {
   } finally {
     clearTimeout(timer);
   }
+}
+
+const WS_PORT = 9090;
+
+// Kodi's JSON-RPC WebSocket ("Allow remote control from applications on other systems").
+export function probeWs(host: string): Promise<Found | null> {
+  return new Promise(resolve => {
+    let ws: WebSocket;
+    const done = (r: Found | null) => {
+      clearTimeout(timer);
+      try {
+        ws.close();
+      } catch {}
+      resolve(r);
+    };
+    const timer = setTimeout(() => done(null), PROBE_TIMEOUT);
+    const ask = (id: number, setting: string) =>
+      ws.send(JSON.stringify({ jsonrpc: '2.0', id, method: 'Settings.GetSettingValue', params: { setting } }));
+    const got: Record<number, any> = {};
+    try {
+      ws = new WebSocket(`ws://${host}:${WS_PORT}/jsonrpc`);
+    } catch {
+      done(null);
+      return;
+    }
+    ws.onopen = () => {
+      ask(1, 'services.webserverport');
+      ask(2, 'services.webserverauthentication');
+    };
+    ws.onmessage = e => {
+      let m: any;
+      try {
+        m = JSON.parse(String(e.data));
+      } catch {
+        return;
+      }
+      if (m?.jsonrpc !== '2.0' || !(m.id in { 1: 1, 2: 1 })) return; // Kodi's own notifications
+      got[m.id] = m.result?.value;
+      if (1 in got && 2 in got) {
+        const port = Number(got[1]);
+        done(port > 0 ? { host, port, open: got[2] === false } : null);
+      }
+    };
+    ws.onerror = () => done(null);
+    ws.onclose = () => done(null);
+  });
+}
+
+// Both ways at once; the WebSocket's answer wins, as it knows the web port.
+async function probeBoth(host: string, port: number): Promise<Found | null> {
+  const [web, ws] = await Promise.all([probe(host, port), probeWs(host)]);
+  return ws ?? web;
 }
 
 async function pool<T>(items: T[], work: (x: T) => Promise<Found | null>, stop: () => boolean, onFound: (f: Found) => void) {
@@ -79,12 +134,12 @@ export async function scan(opts: {
     opts.onFound(f);
   };
   onStep('Bilinen adlar deneniyor…');
-  await pool(HOSTNAMES, h => probe(h, port), stop, onFound);
+  await pool(HOSTNAMES, h => probeBoth(h, port), stop, onFound);
   const nets = await subnets(opts.savedHost);
   for (const [i, net] of nets.entries()) {
     if (stop() || (i > 0 && seen.size)) break;
     onStep(`${net}.x taranıyor (port ${port})…`);
     const hosts = Array.from({ length: 254 }, (_, i) => `${net}.${i + 1}`);
-    await pool(hosts, h => probe(h, port), stop, onFound);
+    await pool(hosts, h => probeBoth(h, port), stop, onFound);
   }
 }
