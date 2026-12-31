@@ -73,6 +73,20 @@ def read_exact(sock, n):
     return bytes(buf)
 
 
+def udp_drops(port):
+    """Datagrams the kernel threw away because Kodi's UDP socket on this port was full
+    (the last column of /proc/net/udp). None when the system does not let us read it."""
+    try:
+        with open('/proc/net/udp') as f:
+            for line in f:
+                cols = line.split()
+                if len(cols) > 12 and cols[1].endswith(':%04X' % port):
+                    return int(cols[-1])
+    except (OSError, ValueError):
+        pass
+    return None
+
+
 def close_socket(s):
     """On Linux close() alone does not wake a thread blocked in accept()/recv(), and the port
     stays taken until that call returns: shut it down first."""
@@ -194,7 +208,11 @@ class LiveSession(object):
             now = time.time()
             if self.tv_state and now - last_state >= TV_STATE_EVERY:
                 last_state = now
-                self.send_text({'tv': self.tv_state()})
+                state = self.tv_state()
+                drops = udp_drops(self.port + 1)
+                if drops is not None:
+                    state['drops'] = drops
+                self.send_text({'tv': state})
 
     def pace(self, nbytes):
         now = time.monotonic()
