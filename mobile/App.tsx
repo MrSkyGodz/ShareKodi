@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useIncomingShare } from 'expo-sharing';
+import { useIncomingShare } from './src/incomingShare';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
