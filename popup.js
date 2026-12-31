@@ -253,7 +253,8 @@ async function refreshLive() {
   else if (l.state === 'live' && l.status) {
     const s = l.status;
     const tv = t(s.tv && s.tv.playing ? 'live_tv_playing' : 'live_tv_waiting');
-    text = t('live_stats', { fps: s.fps, mbps: (s.kbps / 1000).toFixed(1) }) + ' · ' + tv + (s.skipped ? ' · ' + t('live_skipped', { n: s.skipped }) : '');
+    text = t('live_stats', { fps: s.fps, mbps: (s.kbps / 1000).toFixed(1) }) + ' · ' + tv + (s.skipped ? ' · ' + t('live_skipped', { n: s.skipped }) : '') +
+      (s.tv && typeof s.tv.drops === 'number' ? ' · ' + t('live_drops', { n: s.tv.drops }) : '');
   } else if (l.error) text = l.error;
   info.textContent = text;
   info.hidden = !text;
