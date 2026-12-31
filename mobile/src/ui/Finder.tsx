@@ -1,10 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { ActivityIndicator, BackHandler, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
 import { HOOK_JS } from '../finder/hookSource';
-import { Found, addFound, autoPick, describe, isAd, parseFound, ranked, subtitles } from '../finder/finds';
+import { Found, addFound, autoPick, describe, parseFound, ranked, subtitles } from '../finder/finds';
 import { HelperStatus, helperStatus, playFound } from '../finder/play';
 import { KodiSettings } from '../kodi';
 import { c } from '../theme';
@@ -13,15 +13,12 @@ import { tick } from './feedback';
 // The page is first searched hidden; if no real stream turns up the page is shown,
 // so the user can close an ad, log in or press play, and pick from what was found.
 const HIDDEN_MS = 20000; // nothing found: show the page
-const FRAME_AFTER_MS = 10000; // nothing found on the page itself: try its player iframe
-const FRAME_MS = 15000;
 const TICK_MS = 500;
 
-type Phase = 'hidden' | 'frame' | 'visible';
-type Frame = { src: string; area: number };
+type Phase = 'hidden' | 'visible';
 
-// Runs in the page before its own scripts (main frame; on iOS in every frame).
-// It forwards hook.js's finds, lists the page's iframes, stops pop-up windows and,
+// Runs in every frame before the page's own scripts, as the extension's content scripts do.
+// It forwards hook.js's finds, stops pop-up windows and,
 // while the search is hidden, keeps every player muted.
 const BRIDGE = `
 (function () {
@@ -43,18 +40,6 @@ const BRIDGE = `
     it.t = 'found'; it.referer = location.href; it.ua = navigator.userAgent;
     post(it);
   });
-  function frames() {
-    try {
-      var list = [];
-      document.querySelectorAll('iframe[src]').forEach(function (f) {
-        var r = f.getBoundingClientRect();
-        if (/^https?:/i.test(f.src)) list.push({ src: f.src, area: Math.round(r.width * r.height) });
-      });
-      if (window === window.top) post({ t: 'frames', list: list });
-    } catch (e) {}
-  }
-  document.addEventListener('DOMContentLoaded', frames);
-  window.addEventListener('load', function () { frames(); setTimeout(frames, 3000); });
   setInterval(function () {
     if (!window.__skHidden) return;
     document.querySelectorAll('video, audio').forEach(function (v) {
@@ -64,34 +49,8 @@ const BRIDGE = `
   }, 1000);
 })();
 `;
-// Android adds the scripts above while the page is already starting, so its first requests
-// can run before hook.js is listening. Once the page has loaded, the requests made before
-// that moment that could be a playlist are asked for once more, through hook.js's fetch.
-const REPLAY = `
-(function () {
-  if (window.__skReplay) return;
-  window.__skReplay = true;
-  var since = performance.now();
-  var SKIP = /\\.(?:ts|m4s|m4a|m4v|mp4|aac|mp3|webm|jpe?g|png|gif|webp|avif|svg|ico|css|js|mjs|woff2?|ttf|otf|wasm|html?)(?:[?#]|$)|logout|signout|sign-out|delete|remove|unsubscribe/i;
-  function replay() {
-    try {
-      var n = 0;
-      performance.getEntriesByType('resource').forEach(function (e) {
-        if (n >= 15 || e.startTime >= since) return;
-        if (e.initiatorType !== 'fetch' && e.initiatorType !== 'xmlhttprequest') return;
-        if (!/^https?:/i.test(e.name) || SKIP.test(e.name)) return;
-        if (e.transferSize > 2097152) return;
-        n++;
-        fetch(e.name).catch(function () {});
-      });
-    } catch (x) {}
-  }
-  if (document.readyState === 'complete') setTimeout(replay, 300);
-  else window.addEventListener('load', function () { setTimeout(replay, 300); });
-})();
-`;
 // Each new document starts hidden or not as the search is now.
-const inject = (hidden: boolean) => `window.__skHidden = ${hidden};\n${BRIDGE}\n${HOOK_JS}\n${REPLAY}\ntrue;`;
+const inject = (hidden: boolean) => `window.__skHidden = ${hidden};\n${BRIDGE}\n${HOOK_JS}\ntrue;`;
 
 // "www.site.com" and "player.site.com" count as one site; so do "a.site.com.tr" and "site.com.tr".
 const SECOND_LEVEL = /^(com|net|org|gov|edu|gen|web|bel|biz|info|tv|av|k12|co|ac|or|ne|go)$/;
@@ -116,14 +75,13 @@ type Props = {
 
 export function Finder({ s, url, onSent, onClose, showSignal, onVisible }: Props) {
   const [phase, setPhase] = useState<Phase>('hidden');
-  const [source, setSource] = useState<{ uri: string; headers?: Record<string, string> }>({ uri: url });
+  const [source] = useState({ uri: url }); // one object, so the page isn't reloaded on each render
   const [finds, setFinds] = useState<Found[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [title, setTitle] = useState('');
   const [current, setCurrent] = useState(url);
   const web = useRef<React.ComponentRef<typeof WebView>>(null);
-  const frames = useRef<Frame[]>([]);
   const [helper, setHelper] = useState<HelperStatus>({ enabled: false, version: '' });
   const started = useRef(0);
   const done = useRef(false);
@@ -152,18 +110,14 @@ export function Finder({ s, url, onSent, onClose, showSignal, onVisible }: Props
   };
 
   const show = () => {
-    // After trying the player iframe on its own, show the shared page itself: that is
-    // where the user logs in or closes an ad.
-    if (phase === 'frame') setSource({ uri: url });
-    else web.current?.injectJavaScript('window.__skHidden = false; true;');
+    web.current?.injectJavaScript('window.__skHidden = false; true;');
     setPhase('visible');
     onVisible();
   };
 
-  // Back: back in the page, then close the browser. On the shared page itself it closes,
-  // since the history may still hold the player iframe tried on its own before.
+  // Back: back in the page, then close the browser.
   const back = () => {
-    if (canGoBack && current !== url) web.current?.goBack();
+    if (canGoBack) web.current?.goBack();
     else onClose();
   };
   const backEvent = useEffectEvent(back);
@@ -180,8 +134,7 @@ export function Finder({ s, url, onSent, onClose, showSignal, onVisible }: Props
     if (showSignal) showEvent();
   }, [showSignal]);
 
-  // The hidden search: send when a real stream settles, else try the biggest player
-  // iframe on its own (Android can't add our script into other sites' iframes), else show the page.
+  // The hidden search: send when a real stream settles, else show the page.
   const step = useEffectEvent(() => {
     if (phase === 'visible' || done.current || busy) return;
     const now = Date.now();
@@ -191,22 +144,7 @@ export function Finder({ s, url, onSent, onClose, showSignal, onVisible }: Props
       return;
     }
     const waited = now - started.current;
-    if (phase === 'hidden' && waited > FRAME_AFTER_MS && !finds.some(f => !f.ad)) {
-      const frame = frames.current
-        .filter(f => !isAd(f.src) && f.src !== current && f.area > 2500)
-        .sort((a, b) => b.area - a.area)[0];
-      if (frame) {
-        started.current = now;
-        setPhase('frame');
-        setSource({ uri: frame.src, headers: { Referer: current } });
-        return;
-      }
-    }
-    if (phase === 'hidden' && waited > HIDDEN_MS) {
-      show();
-    } else if (phase === 'frame' && waited > FRAME_MS) {
-      show();
-    }
+    if (phase === 'hidden' && waited > HIDDEN_MS) show();
   });
   useEffect(() => {
     const id = setInterval(() => step(), TICK_MS);
@@ -218,13 +156,6 @@ export function Finder({ s, url, onSent, onClose, showSignal, onVisible }: Props
     try {
       raw = JSON.parse(e.nativeEvent.data);
     } catch {
-      return;
-    }
-    const m = raw as { t?: string; list?: unknown };
-    if (m?.t === 'frames' && Array.isArray(m.list)) {
-      frames.current = m.list
-        .filter((f: any) => f && typeof f.src === 'string' && /^https?:\/\//i.test(f.src) && typeof f.area === 'number')
-        .slice(0, 30);
       return;
     }
     const f = parseFound(raw);
@@ -275,7 +206,7 @@ export function Finder({ s, url, onSent, onClose, showSignal, onVisible }: Props
           style={{ flex: 1, backgroundColor: c.body }}
           source={source}
           injectedJavaScriptBeforeContentLoaded={inject(phase !== 'visible')}
-          injectedJavaScriptBeforeContentLoadedForMainFrameOnly={Platform.OS === 'android'}
+          injectedJavaScriptBeforeContentLoadedForMainFrameOnly={false}
           onMessage={onMessage}
           javaScriptEnabled
           domStorageEnabled
