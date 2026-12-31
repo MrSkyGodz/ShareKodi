@@ -257,8 +257,8 @@ export default function App() {
               setPageShown(true);
               setSendNote({ kind: 'idle', text: '' });
             }}
-            onClose={() => {
-              setPage(null);
+            onHide={() => {
+              setBrowserOpen(false);
               setSendNote({ kind: 'idle', text: '' });
             }}
             onSent={text => {

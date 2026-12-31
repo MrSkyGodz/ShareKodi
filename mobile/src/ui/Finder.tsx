@@ -75,13 +75,13 @@ type Props = {
   s: KodiSettings;
   url: string;
   onSent: (text: string) => void;
-  onClose: () => void;
+  onHide: () => void; // put the browser away, kept where it is; closing it is the app's bar
   showSignal: number; // bumps when the user asks to see the page
   onVisible: () => void;
   open: boolean; // false: put away after a send, kept where it was to come back to
 };
 
-export function Finder({ s, url, onSent, onClose, showSignal, onVisible, open }: Props) {
+export function Finder({ s, url, onSent, onHide, showSignal, onVisible, open }: Props) {
   const [phase, setPhase] = useState<Phase>('hidden');
   const [source] = useState({ uri: url }); // one object, so the page isn't reloaded on each render
   const [finds, setFinds] = useState<Found[]>([]);
@@ -124,10 +124,10 @@ export function Finder({ s, url, onSent, onClose, showSignal, onVisible, open }:
     onVisible();
   };
 
-  // Back: back in the page, then close the browser.
+  // Back: back in the page, then put the browser away.
   const back = () => {
     if (canGoBack) web.current?.goBack();
-    else onClose();
+    else onHide();
   };
   const backEvent = useEffectEvent(back);
   useEffect(() => {
@@ -197,8 +197,8 @@ export function Finder({ s, url, onSent, onClose, showSignal, onVisible, open }:
       <SafeAreaView style={{ flex: 1 }} edges={['top', 'bottom', 'left', 'right']}>
         {hidden ? null : (
           <View style={styles.bar}>
-            <Pressable onPress={onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Kapat" style={styles.icon}>
-              <Ionicons name="close" size={26} color={c.ink} />
+            <Pressable onPress={onHide} hitSlop={8} accessibilityRole="button" accessibilityLabel="Tarayıcıyı alta indir" style={styles.icon}>
+              <Ionicons name="chevron-down" size={26} color={c.ink} />
             </Pressable>
             <Text style={styles.host} numberOfLines={1}>
               {(() => {
