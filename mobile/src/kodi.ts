@@ -5,6 +5,7 @@ export type KodiSettings = {
   port: number;
   user: string;
   pass: string;
+  fileSize?: boolean; // read video files' resolution (off only when set to false)
 };
 
 export class KodiError extends Error {}

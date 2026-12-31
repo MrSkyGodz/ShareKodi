@@ -2,7 +2,7 @@
 // audio / subtitle language, cookies and interface language. Everything saves on change.
 const $ = id => document.getElementById(id);
 const DEFAULTS = {
-  host: '', port: 8080, user: 'kodi', pass: '', sendCookies: false,
+  host: '', port: 8080, user: 'kodi', pass: '', sendCookies: false, fileSize: true,
   audioLang: '', subLang: '', subOnlyIfForeign: true, uiLang: '', https: false, historyHours: 24
 };
 // Same codes as LANGS in background.js.
@@ -55,6 +55,7 @@ async function load() {
   $('pass').value = s.pass;
   $('https').checked = s.https;
   $('sendCookies').checked = s.sendCookies;
+  $('fileSize').checked = s.fileSize;
   $('subOnlyIfForeign').checked = s.subOnlyIfForeign;
   fillSelects(s);
   return s;
@@ -79,6 +80,7 @@ async function save() {
     pass: $('pass').value,
     https: $('https').checked,
     sendCookies: $('sendCookies').checked,
+    fileSize: $('fileSize').checked,
     audioLang: $('audioLang').value,
     subLang: $('subLang').value,
     subOnlyIfForeign: $('subOnlyIfForeign').checked,
@@ -389,7 +391,7 @@ async function init() {
     showHistoryCount();
     toast(t('opt_history_cleared'));
   });
-  for (const id of ['audioLang', 'subLang', 'subOnlyIfForeign', 'sendCookies']) {
+  for (const id of ['audioLang', 'subLang', 'subOnlyIfForeign', 'sendCookies', 'fileSize']) {
     $(id).addEventListener('change', async () => { await save(); toast(t('opt_saved')); });
   }
   $('uiLang').addEventListener('change', async () => {

@@ -2,6 +2,8 @@
 // The page can post anything to the app, so every message is checked here the way the
 // extension's bridge.js checks it: only http(s) addresses, blob: only with its playlist text.
 
+import { mp4Size } from './mp4size';
+
 export const SUBTITLE = 'Altyazı';
 const MAX_CONTENT = 1536 * 1024;
 const MAX_FINDS = 200;
@@ -118,6 +120,33 @@ export function shortUrl(url: string): string {
   } catch {
     return url;
   }
+}
+
+// A video file's picture size, read from the start of the file with the extension's
+// mp4size.js; asked for the way the page would. Only Range answers (206) are read, so a
+// server without ranges never sends the whole video.
+export async function readFileNote(f: Found): Promise<string> {
+  const readRange = async (start: number, end: number) => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 8000);
+    try {
+      const headers: Record<string, string> = { Range: `bytes=${start}-${end}` };
+      if (f.referer) headers.Referer = f.referer;
+      if (f.ua) headers['User-Agent'] = f.ua;
+      const res = await fetch(f.url, { headers, signal: ctrl.signal });
+      if (res.status !== 206) {
+        ctrl.abort();
+        return null;
+      }
+      return new Uint8Array(await res.arrayBuffer());
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  const size = await mp4Size(readRange);
+  return size ? `res=${size.width}x${size.height}` : '';
 }
 
 // hook.js notes a playlist's resolution as "res=1920x1080": shown whole, as in the extension's

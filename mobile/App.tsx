@@ -170,6 +170,7 @@ export default function App() {
               <SettingsScreen
                 key={JSON.stringify(settings)}
                 s={settings}
+                onPrefs={save}
                 onSave={async next => {
                   await save(next);
                   setOnline(null);

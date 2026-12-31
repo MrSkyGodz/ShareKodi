@@ -4,7 +4,7 @@ import { ActivityIndicator, BackHandler, Pressable, ScrollView, StyleSheet, Text
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
 import { HOOK_JS } from '../finder/hookSource';
-import { Found, addFound, autoPick, describe, howLabel, parseFound, quality, shortUrl, ranked, subtitles } from '../finder/finds';
+import { Found, addFound, autoPick, describe, howLabel, parseFound, quality, readFileNote, shortUrl, ranked, subtitles } from '../finder/finds';
 import { HelperStatus, helperStatus, playFound } from '../finder/play';
 import { KodiSettings } from '../kodi';
 import { c } from '../theme';
@@ -159,8 +159,16 @@ export function Finder({ s, url, onSent, onClose, showSignal, onVisible }: Props
       return;
     }
     const f = parseFound(raw);
-    if (f) setFinds(list => addFound(list, f));
+    if (!f) return;
+    setFinds(list => addFound(list, f));
+    if (f.kind === 'Dosya' && s.fileSize !== false && /^https?:/i.test(f.url) && !sized.current.has(f.url)) {
+      sized.current.add(f.url);
+      readFileNote(f).then(note => {
+        if (note) setFinds(list => list.map(x => (x.url === f.url && !x.note ? { ...x, note } : x)));
+      });
+    }
   };
+  const sized = useRef(new Set<string>());
 
   const hidden = phase !== 'visible';
   const list = ranked(finds, helper.enabled);

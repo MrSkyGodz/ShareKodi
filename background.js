@@ -7,7 +7,7 @@
 // 3) Once Kodi plays, picks the preferred audio / subtitle language (options page).
 // 4) Relays remote-control commands from the popup (a fixed list of JSON-RPC methods).
 
-importScripts('i18n.js');
+importScripts('i18n.js', 'mp4size.js');
 const i18nReady = initI18n();
 
 const MENU_MAIN = 'sharekodi-send';
@@ -71,6 +71,30 @@ async function addMedia(tabId, entry) {
   scheduleSave(media);
   setBadge(tabId, list.length);
   recordHistory(tabId, entry).catch(() => {});
+  if (entry.kind === 'Dosya' && /^https?:/i.test(entry.url)) readFileSize(tabId, entry.url);
+}
+
+// A video file's picture size (1920x1080), read from the start of the file (options page).
+async function readFileSize(tabId, url) {
+  const { fileSize } = await chrome.storage.sync.get({ fileSize: true });
+  if (!fileSize) return;
+  const readRange = async (start, end) => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 8000);
+    try {
+      const res = await fetch(url, { headers: { Range: `bytes=${start}-${end}` }, signal: ctrl.signal, credentials: 'include' });
+      if (res.status !== 206) { ctrl.abort(); return null; } // no ranges: never download the whole video
+      return new Uint8Array(await res.arrayBuffer());
+    } catch { return null; } finally { clearTimeout(timer); }
+  };
+  const size = await mp4Size(readRange);
+  if (!size) return;
+  const media = await getMedia();
+  const item = (media[tabId] || []).find(m => m.url === url);
+  if (!item || item.note) return;
+  item.note = `res=${size.width}x${size.height}`;
+  scheduleSave(media);
+  recordHistory(tabId, item).catch(() => {});
 }
 
 // Segmented subtitles arrive as many small .vtt files from one folder: keep one per folder.

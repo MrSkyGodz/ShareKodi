@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { Found, scan } from '../discover';
 import { KodiSettings, kodiVersion } from '../kodi';
 import { c } from '../theme';
@@ -12,7 +12,16 @@ type Form = { host: string; port: string; user: string; pass: string };
 
 // Kodi connection, with network discovery like the extension's options page.
 // Picking a found Kodi fills the form; nothing is saved until "Kaydet".
-export function SettingsScreen({ s, onSave }: { s: KodiSettings; onSave: (s: KodiSettings) => Promise<void> }) {
+// onSave saves the connection and closes the screen; onPrefs saves a switch and stays.
+export function SettingsScreen({
+  s,
+  onSave,
+  onPrefs,
+}: {
+  s: KodiSettings;
+  onSave: (s: KodiSettings) => Promise<void>;
+  onPrefs: (s: KodiSettings) => Promise<void>;
+}) {
   const [form, setForm] = useState<Form>({ ...s, port: String(s.port) });
   const [note, setNote] = useState<Note>(NONE);
   const [found, setFound] = useState<Found[]>([]);
@@ -26,6 +35,7 @@ export function SettingsScreen({ s, onSave }: { s: KodiSettings; onSave: (s: Kod
     port: Number(f.port) || 8080,
     user: f.user.trim(),
     pass: f.pass,
+    fileSize: s.fileSize,
   });
 
   const test = async (f: Form = form) => {
@@ -160,6 +170,24 @@ export function SettingsScreen({ s, onSave }: { s: KodiSettings; onSave: (s: Kod
 
       {s.host ? <HelperCard s={s} /> : null}
 
+      <Card>
+        <View style={styles.switchRow}>
+          <Text style={styles.cardTitle}>Video dosyalarının çözünürlüğünü göster</Text>
+          <Switch
+            value={s.fileSize !== false}
+            onValueChange={v => {
+              tick();
+              onPrefs({ ...s, fileSize: v });
+            }}
+            trackColor={{ true: c.led, false: c.edge }}
+            accessibilityLabel="Video dosyalarının çözünürlüğünü göster"
+          />
+        </View>
+        <Text style={ui.help}>
+          {'Bulunan MP4 dosyalarının yanında 1920x1080 gibi boyutu yazar. Bunun için her dosyanın başından birkaç küçük parça okunur; video indirilmez.'}
+        </Text>
+      </Card>
+
       <Text style={[ui.help, { paddingHorizontal: 4 }]}>
         {'Kodi\'de: Ayarlar → Hizmetler → Kontrol → "HTTP üzerinden uzaktan kontrole izin ver". ' +
           'Tarama sırasında şifre gönderilmez.'}
@@ -171,6 +199,7 @@ export function SettingsScreen({ s, onSave }: { s: KodiSettings; onSave: (s: Kod
 const styles = StyleSheet.create({
   page: { padding: 20, gap: 16, paddingBottom: 40 },
   cardTitle: { color: c.ink, fontSize: 17, fontWeight: '700', flex: 1 },
+  switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   found: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: c.body, borderRadius: 12, padding: 12, minHeight: 56 },
   foundHost: { color: c.ink, fontSize: 16, fontWeight: '600' },
   foundState: { fontSize: 13 },
