@@ -71,23 +71,46 @@ async function addMedia(tabId, entry) {
   scheduleSave(media);
   setBadge(tabId, list.length);
   recordHistory(tabId, entry).catch(() => {});
-  if (entry.kind === 'Dosya' && /^https?:/i.test(entry.url)) readFileSize(tabId, entry.url);
+  if (entry.kind === 'Dosya' && /^https?:/i.test(entry.url)) readFileSize(tabId, entry.url, entry.referer);
 }
 
 // A video file's picture size (1920x1080), read from the start of the file (options page).
-async function readFileSize(tabId, url) {
+// Video servers often answer only with the page's Referer, which a service worker's fetch
+// cannot send, so a session rule adds it to this extension's own requests to that host.
+// One file at a time: the rule is shared, and the server isn't asked for many at once.
+const SIZE_RULE = 1;
+let sizeQueue = Promise.resolve();
+function readFileSize(tabId, url, referer) {
+  sizeQueue = sizeQueue.then(() => readFileSizeNow(tabId, url, referer)).catch(() => {});
+}
+async function readFileSizeNow(tabId, url, referer) {
   const { fileSize } = await chrome.storage.sync.get({ fileSize: true });
   if (!fileSize) return;
   const readRange = async (start, end) => {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 8000);
     try {
-      const res = await fetch(url, { headers: { Range: `bytes=${start}-${end}` }, signal: ctrl.signal, credentials: 'include' });
+      const res = await fetch(url, { headers: { Range: `bytes=${start}-${end}` }, signal: ctrl.signal, credentials: 'omit' });
       if (res.status !== 206) { ctrl.abort(); return null; } // no ranges: never download the whole video
       return new Uint8Array(await res.arrayBuffer());
     } catch { return null; } finally { clearTimeout(timer); }
   };
-  const size = await mp4Size(readRange);
+  let size = null;
+  try {
+    if (/^https?:/i.test(referer || '')) {
+      await chrome.declarativeNetRequest.updateSessionRules({
+        removeRuleIds: [SIZE_RULE],
+        addRules: [{
+          id: SIZE_RULE,
+          action: { type: 'modifyHeaders', requestHeaders: [{ header: 'Referer', operation: 'set', value: referer }] },
+          condition: { requestDomains: [new URL(url).hostname], tabIds: [chrome.tabs.TAB_ID_NONE], resourceTypes: ['xmlhttprequest'] }
+        }]
+      });
+    }
+    size = await mp4Size(readRange);
+  } finally {
+    await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [SIZE_RULE] }).catch(() => {});
+  }
   if (!size) return;
   const media = await getMedia();
   const item = (media[tabId] || []).find(m => m.url === url);
