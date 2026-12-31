@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { KodiSettings, KodiStatus, authHeaders, clearUpNext, playQueued, remote, removeQueued, seekTo, setAudio, setSubtitle } from '../kodi';
 import { c } from '../theme';
 import { Button } from './common';
@@ -22,6 +22,7 @@ export function PlayingTab({ s, status, run, goSend }: Props) {
   const p = status?.playing ?? null;
   const [artFailed, setArtFailed] = useState<string | null>(null);
   const [menu, setMenu] = useState<'sub' | 'audio' | null>(null);
+  const { width } = useWindowDimensions();
 
   if (!p) {
     return (
@@ -37,9 +38,11 @@ export function PlayingTab({ s, status, run, goSend }: Props) {
   const live = !p.total;
   const showArt = p.art && artFailed !== p.art;
   const queued = !!status?.next.length; // the cover gives its room to the list of what comes next
+  // A set height, not aspectRatio: after the queue empties the cover was left squeezed by the layout.
+  const artHeight = queued ? 72 : Math.min(260, Math.round(((width - 40) * 9) / 16));
   return (
     <View style={[styles.wrap, queued && { gap: 12 }]}>
-      <View style={[styles.art, queued && styles.artSmall]}>
+      <View style={[styles.art, { height: artHeight }]}>
         {showArt ? (
           <Image
             source={{ uri: p.art!, headers: authHeaders(s) }}
@@ -229,15 +232,12 @@ const styles = StyleSheet.create({
   wrap: { flex: 1, gap: 16, padding: 20, paddingBottom: 8 },
   art: {
     width: '100%',
-    aspectRatio: 16 / 9,
-    maxHeight: 260,
     borderRadius: 16,
     backgroundColor: c.key,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  artSmall: { aspectRatio: undefined, height: 72 },
   title: { color: c.ink, fontSize: 22, fontWeight: '700', letterSpacing: -0.3 },
   sub: { color: c.muted, fontSize: 14 },
   times: { flexDirection: 'row', justifyContent: 'space-between', marginTop: -4, paddingHorizontal: 16 },
