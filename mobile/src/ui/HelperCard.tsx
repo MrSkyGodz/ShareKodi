@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { REPO_URL, STEPS, SetupState, StepId, setup, setupState } from '../helperSetup';
 import { KodiSettings, remote } from '../kodi';
@@ -26,7 +26,7 @@ const TEXT: Record<StepId, { title: string; body: string }> = {
   },
   helper: {
     title: "ShareKodi Helper'ı kur",
-    body: 'ShareKodi deposunun video eklentileri açılır: ShareKodi Helper → Yükle.',
+    body: 'Kodi’deki depolar açılır: ShareKodi Repository → Video eklentileri → ShareKodi Helper → Yükle → Tamam.',
   },
 };
 
@@ -35,10 +35,17 @@ const TEXT: Record<StepId, { title: string; body: string }> = {
 export function HelperCard({ s }: { s: KodiSettings }) {
   const [state, setState] = useState<SetupState | null>(null);
   const [open, setOpen] = useState(false);
-  const [note, setNote] = useState<Note>(NONE);
+  // a note belongs to the step it was given on
+  const [note, setNoteFor] = useState<Note & { step?: StepId }>(NONE);
 
+  // Kodi can sit on a request while one of its dialogs is open: don't pile more on top
+  const busy = useRef(false);
   const load = () => {
-    setupState(s).then(setState, () => setState(null));
+    if (busy.current) return;
+    busy.current = true;
+    setupState(s)
+      .then(setState, () => setState(null))
+      .finally(() => (busy.current = false));
   };
   const refresh = useEffectEvent(load);
   useEffect(() => {
@@ -70,7 +77,7 @@ export function HelperCard({ s }: { s: KodiSettings }) {
       const typed = await setup.typeAddress(s);
       setNote(
         typed
-          ? { kind: 'ok', text: "Adres yazıldı. Televizyondaki kaynak penceresinde Tamam'a bas." }
+          ? { kind: 'ok', text: "Adres yazıldı. Televizyondaki kaynak penceresinde Tamam düğmesine gidip bas; adı ShareKodi olarak kalabilir." }
           : { kind: 'err', text: 'Önce televizyonda Kaynak ekle → <Yok> seç; klavye açılınca tekrar dene.' },
       );
     } catch (e: any) {
@@ -80,6 +87,7 @@ export function HelperCard({ s }: { s: KodiSettings }) {
 
   const ready = !!state?.helper;
   const current = state ? STEPS.find(id => !state[id]) : undefined;
+  const setNote = (n: Note) => setNoteFor({ ...n, step: current });
 
   const actions = (id: StepId) => {
     switch (id) {
@@ -98,7 +106,7 @@ export function HelperCard({ s }: { s: KodiSettings }) {
         return state?.installed ? (
           <Button title="Etkinleştir" primary onPress={() => act(() => setup.enable(s), '')} />
         ) : (
-          <Button title="ShareKodi Helper'ı aç" onPress={() => act(() => setup.openRepo(s), 'Televizyonda: ShareKodi Helper → Yükle.')} />
+          <Button title="Depoları aç" onPress={() => act(() => setup.openRepo(s), 'Televizyonda: ShareKodi Repository → Video eklentileri → ShareKodi Helper → Yükle → Tamam.')} />
         );
     }
   };
@@ -157,7 +165,7 @@ export function HelperCard({ s }: { s: KodiSettings }) {
               </View>
             );
           })}
-          <NoteText note={note} />
+          {note.step === current ? <NoteText note={note} /> : null}
           <View style={styles.remote}>
             <DPad
               onMove={d => press(() => remote[d](s))}

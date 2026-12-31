@@ -41,8 +41,11 @@ export async function setupState(s: KodiSettings): Promise<SetupState> {
 }
 
 export const setup = {
-  // Kodi shows its own warning on the TV before turning this on.
-  allowUnknown: (s: KodiSettings) => kodiRpc(s, 'Settings.SetSettingValue', { setting: 'addons.unknownsources', value: true }),
+  // Kodi shows its own warning on the TV before turning this on, and answers only once the
+  // user has chosen there: don't wait for it, the step ticks itself off when it is on.
+  allowUnknown: async (s: KodiSettings) => {
+    kodiRpc(s, 'Settings.SetSettingValue', { setting: 'addons.unknownsources', value: true }).catch(() => {});
+  },
   openFiles: (s: KodiSettings) => kodiRpc(s, 'GUI.ActivateWindow', { window: 'filemanager' }),
   // Types the repository address, only into Kodi's keyboard.
   typeAddress: async (s: KodiSettings) => {
@@ -53,8 +56,10 @@ export const setup = {
   },
   // "Install from zip file" is the first item there.
   openInstall: (s: KodiSettings) => kodiRpc(s, 'GUI.ActivateWindow', { window: 'addonbrowser', parameters: ['addons://install/'] }),
-  // Straight to the ShareKodi repository's video add-ons, where the helper is.
+  // The list of installed repositories, not the ShareKodi one itself: right after the repository
+  // is installed Kodi may not have read its index yet, and opening it then ends in an error
+  // dialog that crashes Kodi 21 when it is closed.
   openRepo: (s: KodiSettings) =>
-    kodiRpc(s, 'GUI.ActivateWindow', { window: 'addonbrowser', parameters: [`addons://${REPO_ID}/xbmc.addon.video/`] }),
+    kodiRpc(s, 'GUI.ActivateWindow', { window: 'addonbrowser', parameters: ['addons://repos/'] }),
   enable: (s: KodiSettings) => kodiRpc(s, 'Addons.SetAddonEnabled', { addonid: HELPER_ID, enabled: true }),
 };
