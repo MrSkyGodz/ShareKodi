@@ -1,0 +1,151 @@
+// Kodi JSON-RPC client. Same requests as the extension's background.js (kodiRpc, openVideo).
+
+export type KodiSettings = {
+  host: string;
+  port: number;
+  user: string;
+  pass: string;
+};
+
+export class KodiError extends Error {}
+
+function base64(text: string): string {
+  return btoa(String.fromCharCode(...new TextEncoder().encode(text)));
+}
+
+export async function kodiRpc<T = any>(s: KodiSettings, method: string, params?: object): Promise<T> {
+  if (!s.host) throw new KodiError('Kodi adresi girilmedi.');
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (s.user || s.pass) headers.Authorization = 'Basic ' + base64(`${s.user}:${s.pass}`);
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 6000);
+  let res: Response;
+  try {
+    res = await fetch(`http://${s.host}:${s.port}/jsonrpc`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+      signal: ctrl.signal,
+    });
+  } catch {
+    throw new KodiError(`Kodi'ye ulaşılamadı (${s.host}:${s.port}). Kodi açık mı, aynı ağda mısınız?`);
+  } finally {
+    clearTimeout(timer);
+  }
+  if (res.status === 401) throw new KodiError('Kullanıcı adı veya şifre yanlış.');
+  if (!res.ok) throw new KodiError(`Kodi hata döndürdü (HTTP ${res.status}).`);
+  const json = await res.json();
+  if (json.error) throw new KodiError(json.error.message || 'Kodi komutu reddetti.');
+  return json.result as T;
+}
+
+export async function kodiVersion(s: KodiSettings): Promise<string> {
+  const r = await kodiRpc(s, 'Application.GetProperties', { properties: ['version', 'name'] });
+  const v = r?.version || {};
+  return `${r?.name || 'Kodi'} ${v.major ?? ''}.${v.minor ?? ''}`.trim();
+}
+
+// ---------- links ----------
+
+export function youtubeId(url: string): string | null {
+  try {
+    const u = new URL(url);
+    const host = u.hostname.replace(/^(www|m|music)\./, '');
+    if (host === 'youtu.be') return u.pathname.slice(1, 12) || null;
+    if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+      if (u.pathname === '/watch') return u.searchParams.get('v');
+      const m = u.pathname.match(/^\/(?:embed|shorts|live|v)\/([\w-]{11})/);
+      return m ? m[1] : null;
+    }
+  } catch {
+    // not a URL
+  }
+  return null;
+}
+
+const MEDIA_RE = /\.(m3u8|mpd|mp4|m4v|webm|mkv|mov|mp3|aac|flac)(?:[?#]|$)/i;
+
+export type Resolved = { file: string; label: string };
+
+// What Kodi should open for a shared link, or null when the page itself has to be searched
+// for its video (later stage: hidden browser + hook.js).
+export function resolveLink(raw: string): Resolved | null {
+  const text = raw.trim();
+  const url = text.match(/https?:\/\/\S+/i)?.[0] ?? text; // shared text often wraps the link
+  const yt = youtubeId(url);
+  if (yt) return { file: `plugin://plugin.video.youtube/play/?video_id=${yt}`, label: 'YouTube' };
+  if (/^(https?|plugin|rtmp|rtsp):\/\//i.test(url) && (MEDIA_RE.test(url) || url.startsWith('plugin://'))) {
+    return { file: url, label: 'Video bağlantısı' };
+  }
+  return null;
+}
+
+// Same order as background.js openVideo: other add-ons' plugin links directly,
+// everything else through the video playlist so Kodi reports it as the video player.
+export async function openVideo(s: KodiSettings, file: string): Promise<void> {
+  if (/^plugin:/i.test(file) && !/^plugin:\/\/plugin\.video\.sharekodi\//i.test(file)) {
+    await kodiRpc(s, 'Player.Open', { item: { file } });
+    return;
+  }
+  try {
+    await kodiRpc(s, 'Playlist.Clear', { playlistid: 1 });
+    await kodiRpc(s, 'Playlist.Add', { playlistid: 1, item: { file } });
+    await kodiRpc(s, 'Player.Open', { item: { playlistid: 1, position: 0 } });
+  } catch {
+    await kodiRpc(s, 'Player.Open', { item: { file } });
+  }
+}
+
+// ---------- remote ----------
+
+async function activePlayer(s: KodiSettings): Promise<number | null> {
+  const players: { playerid: number; type: string }[] = await kodiRpc(s, 'Player.GetActivePlayers');
+  const p = players.find(x => x.type === 'video') ?? players[0];
+  return p ? p.playerid : null;
+}
+
+async function withPlayer(s: KodiSettings, method: string, extra: object = {}) {
+  const id = await activePlayer(s);
+  if (id == null) throw new KodiError('Kodi\'de şu an oynayan bir şey yok.');
+  await kodiRpc(s, method, { playerid: id, ...extra });
+}
+
+export const remote = {
+  up: (s: KodiSettings) => kodiRpc(s, 'Input.Up'),
+  down: (s: KodiSettings) => kodiRpc(s, 'Input.Down'),
+  left: (s: KodiSettings) => kodiRpc(s, 'Input.Left'),
+  right: (s: KodiSettings) => kodiRpc(s, 'Input.Right'),
+  select: (s: KodiSettings) => kodiRpc(s, 'Input.Select'),
+  back: (s: KodiSettings) => kodiRpc(s, 'Input.Back'),
+  home: (s: KodiSettings) => kodiRpc(s, 'Input.Home'),
+  menu: (s: KodiSettings) => kodiRpc(s, 'Input.ContextMenu'),
+  info: (s: KodiSettings) => kodiRpc(s, 'Input.Info'),
+  playPause: (s: KodiSettings) => withPlayer(s, 'Player.PlayPause'),
+  stop: (s: KodiSettings) => withPlayer(s, 'Player.Stop'),
+  back30: (s: KodiSettings) => withPlayer(s, 'Player.Seek', { value: { seconds: -30 } }),
+  fwd30: (s: KodiSettings) => withPlayer(s, 'Player.Seek', { value: { seconds: 30 } }),
+  volUp: (s: KodiSettings) => kodiRpc(s, 'Application.SetVolume', { volume: 'increment' }),
+  volDown: (s: KodiSettings) => kodiRpc(s, 'Application.SetVolume', { volume: 'decrement' }),
+  mute: (s: KodiSettings) => kodiRpc(s, 'Application.SetMute', { mute: 'toggle' }),
+};
+
+export type NowPlaying = { title: string; time: number; total: number; paused: boolean } | null;
+
+const secs = (t: any) => (t ? t.hours * 3600 + t.minutes * 60 + t.seconds : 0);
+
+export async function nowPlaying(s: KodiSettings): Promise<NowPlaying> {
+  const id = await activePlayer(s);
+  if (id == null) return null;
+  const [item, props] = await Promise.all([
+    kodiRpc(s, 'Player.GetItem', { playerid: id, properties: ['title', 'showtitle', 'file'] }),
+    kodiRpc(s, 'Player.GetProperties', { playerid: id, properties: ['time', 'totaltime', 'speed'] }),
+  ]);
+  const it = item?.item || {};
+  return {
+    title: it.title || it.label || it.file || '',
+    time: secs(props?.time),
+    total: secs(props?.totaltime),
+    paused: props?.speed === 0,
+  };
+}
