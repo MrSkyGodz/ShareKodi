@@ -71,7 +71,7 @@ async function addMedia(tabId, entry) {
   scheduleSave(media);
   setBadge(tabId, list.length);
   recordHistory(tabId, entry).catch(() => {});
-  if (entry.kind === 'Dosya' && /^https?:/i.test(entry.url)) readFileSize(tabId, entry.url, entry.referer);
+  if ((entry.kind === 'Dosya' || entry.kind === 'HLS') && !entry.note && /^https?:/i.test(entry.url)) readFileSize(tabId, entry.url, entry.referer);
 }
 
 // A video file's picture size (1920x1080), read from the start of the file (options page).
@@ -91,7 +91,7 @@ async function readFileSizeNow(tabId, url, referer) {
     const timer = setTimeout(() => ctrl.abort(), 8000);
     try {
       const res = await fetch(url, { headers: { Range: `bytes=${start}-${end}` }, signal: ctrl.signal, credentials: 'omit' });
-      if (res.status !== 206) { ctrl.abort(); return null; } // no ranges: never download the whole video
+      if (!sizeReadable(res)) { ctrl.abort(); return null; }
       return new Uint8Array(await res.arrayBuffer());
     } catch { return null; } finally { clearTimeout(timer); }
   };

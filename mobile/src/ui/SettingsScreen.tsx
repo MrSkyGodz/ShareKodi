@@ -172,7 +172,7 @@ export function SettingsScreen({
 
       <Card>
         <View style={styles.switchRow}>
-          <Text style={styles.cardTitle}>Video dosyalarının çözünürlüğünü göster</Text>
+          <Text style={styles.cardTitle}>Bulunan videoların çözünürlüğünü göster</Text>
           <Switch
             value={s.fileSize !== false}
             onValueChange={v => {
@@ -180,11 +180,11 @@ export function SettingsScreen({
               onPrefs({ ...s, fileSize: v });
             }}
             trackColor={{ true: c.led, false: c.edge }}
-            accessibilityLabel="Video dosyalarının çözünürlüğünü göster"
+            accessibilityLabel="Bulunan videoların çözünürlüğünü göster"
           />
         </View>
         <Text style={ui.help}>
-          {'Bulunan video dosyalarının (MP4, WebM, MKV, AVI, FLV) yanında 1920x1080 gibi boyutu yazar. Bunun için her dosyanın başından birkaç küçük parça okunur; video indirilmez.'}
+          {'Listede videoların yanında 1920x1080 gibi boyutu yazar (MP4, WebM, MKV, AVI, FLV dosyaları ve HLS listeleri). Bunun için her dosyanın başından küçük bir parça okunur; video indirilmez.'}
         </Text>
       </Card>
 

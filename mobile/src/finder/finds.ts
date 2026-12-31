@@ -2,7 +2,7 @@
 // The page can post anything to the app, so every message is checked here the way the
 // extension's bridge.js checks it: only http(s) addresses, blob: only with its playlist text.
 
-import { videoSize } from './videosize';
+import { sizeReadable, videoSize } from './videosize';
 
 export const SUBTITLE = 'Altyazı';
 const MAX_CONTENT = 1536 * 1024;
@@ -122,9 +122,8 @@ export function shortUrl(url: string): string {
   }
 }
 
-// A video file's picture size, read from the start of the file with the extension's
-// videosize.js; asked for the way the page would. Only Range answers (206) are read, so a
-// server without ranges never sends the whole video.
+// A video's picture size, read from the start of the file (or an HLS master playlist) with
+// the extension's videosize.js; asked for the way the page would, outside the page (no CORS).
 export async function readFileNote(f: Found): Promise<string> {
   const readRange = async (start: number, end: number) => {
     const ctrl = new AbortController();
@@ -134,7 +133,7 @@ export async function readFileNote(f: Found): Promise<string> {
       if (f.referer) headers.Referer = f.referer;
       if (f.ua) headers['User-Agent'] = f.ua;
       const res = await fetch(f.url, { headers, signal: ctrl.signal });
-      if (res.status !== 206) {
+      if (!sizeReadable(res)) {
         ctrl.abort();
         return null;
       }

@@ -161,7 +161,7 @@ export function Finder({ s, url, onSent, onClose, showSignal, onVisible }: Props
     const f = parseFound(raw);
     if (!f) return;
     setFinds(list => addFound(list, f));
-    if (f.kind === 'Dosya' && s.fileSize !== false && /^https?:/i.test(f.url) && !sized.current.has(f.url)) {
+    if ((f.kind === 'Dosya' || f.kind === 'HLS') && !f.note && s.fileSize !== false && /^https?:/i.test(f.url) && !sized.current.has(f.url)) {
       sized.current.add(f.url);
       readFileNote(f).then(note => {
         if (note) setFinds(list => list.map(x => (x.url === f.url && !x.note ? { ...x, note } : x)));

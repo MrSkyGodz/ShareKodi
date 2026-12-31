@@ -74,11 +74,6 @@
       window.dispatchEvent(new CustomEvent('sharekodi:found', {
         detail: JSON.stringify({ url: abs, kind: kind || '', how, ...extra })
       }));
-      // A playlist address the page never fetched itself (a native player's src, page code):
-      // fetch it once, through the fetch hook below, to read its qualities.
-      if (how !== 'istek' && how !== 'gizli liste' && !extra.note && /^https?:/i.test(abs) && M3U8_URL_RE.test(abs)) {
-        setTimeout(() => { window.fetch(abs).catch(() => {}); }, 0);
-      }
     } catch { /* bad URL */ }
   }
 
