@@ -21,7 +21,7 @@ export function SendTab({ link, setLink, note, onSend }: Props) {
             style={[ui.input, { flex: 1 }]}
             value={link}
             onChangeText={setLink}
-            placeholder="YouTube ya da video bağlantısı"
+            placeholder="Video ya da sayfa bağlantısı"
             placeholderTextColor={c.muted}
             autoCapitalize="none"
             autoCorrect={false}
@@ -41,7 +41,7 @@ export function SendTab({ link, setLink, note, onSend }: Props) {
             kind: 'idle',
             text:
               'Başka bir uygulamada (YouTube, Chrome…) Paylaş → ShareKodi seçersen bağlantı doğrudan Kodi\'ye gider. ' +
-              'Şimdilik YouTube ve doğrudan video bağlantıları (.m3u8, .mp4) çalışıyor.',
+              'YouTube ve doğrudan video bağlantıları hemen gider; başka sayfalarda video önce arka planda aranır, bulunamazsa sayfa açılır.',
           }}
         />
       </View>

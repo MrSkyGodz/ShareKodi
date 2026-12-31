@@ -67,8 +67,13 @@ const MEDIA_RE = /\.(m3u8|mpd|mp4|m4v|webm|mkv|mov|mp3|aac|flac)(?:[?#]|$)/i;
 
 export type Resolved = { file: string; label: string };
 
+// The web page address in shared text ("Title https://site/page"), or null.
+export function pageUrl(raw: string): string | null {
+  return raw.trim().match(/https?:\/\/\S+/i)?.[0] ?? null;
+}
+
 // What Kodi should open for a shared link, or null when the page itself has to be searched
-// for its video (later stage: hidden browser + hook.js).
+// for its video (the in-app browser, src/ui/Finder.tsx).
 export function resolveLink(raw: string): Resolved | null {
   const text = raw.trim();
   const url = text.match(/https?:\/\/\S+/i)?.[0] ?? text; // shared text often wraps the link

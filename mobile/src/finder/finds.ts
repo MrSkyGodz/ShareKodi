@@ -1,0 +1,114 @@
+// What the in-app browser found on a page, checked and ranked.
+// The page can post anything to the app, so every message is checked here the way the
+// extension's bridge.js checks it: only http(s) addresses, blob: only with its playlist text.
+
+export const SUBTITLE = 'Altyazı';
+const MAX_CONTENT = 1536 * 1024;
+const MAX_FINDS = 200;
+
+export type Kind = 'HLS' | 'DASH' | 'Dosya' | typeof SUBTITLE;
+
+export type Found = {
+  url: string;
+  kind: Kind;
+  how: string;
+  note: string;
+  lang: string;
+  label: string;
+  content: string;
+  referer: string; // the frame that found it
+  ua: string; // the browser's User-Agent, so Kodi asks for the video the same way
+  ad: boolean;
+  at: number;
+};
+
+const str = (v: unknown, n = 200) => (typeof v === 'string' ? v.slice(0, n) : '');
+
+// Known ad and tracking networks, and ad-looking paths. A match is not dropped,
+// only put behind the real streams and marked in the list.
+const AD_RE =
+  /(^|[./])(doubleclick\.net|googlesyndication\.com|googleadservices\.com|googleads\.|imasdk\.googleapis\.com|adnxs\.com|pubmatic\.com|spotxchange\.com|spotx\.tv|springserve\.com|adsrvr\.org|teads\.tv|smartadserver\.com|innovid\.com|moatads\.com|yandex\.ru\/ads|amazon-adsystem\.com|criteo\.|taboola\.com|outbrain\.com|exoclick\.com|juicyads\.com|trafficjunky\.|adtng\.com|vast\.|vid\.ad)|\/(ads?|adserver|advert|preroll|vast|vpaid)[/._-]/i;
+
+export function isAd(url: string) {
+  return AD_RE.test(url);
+}
+
+function kindOf(url: string, kind: string): Kind {
+  if (kind === 'HLS' || kind === 'DASH' || kind === SUBTITLE) return kind;
+  if (/\.m3u8(?:[?#]|$)/i.test(url)) return 'HLS';
+  if (/\.mpd(?:[?#]|$)/i.test(url)) return 'DASH';
+  return 'Dosya';
+}
+
+// Turns one posted message into a Found, or null when it is not one we accept.
+export function parseFound(raw: unknown): Found | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const m = raw as Record<string, unknown>;
+  if (m.t !== 'found' || typeof m.url !== 'string' || m.url.length > 4096) return null;
+  const url = m.url;
+  const content = typeof m.content === 'string' && m.content.length <= MAX_CONTENT ? m.content : '';
+  if (!/^https?:\/\//i.test(url) && !(url.startsWith('blob:') && content)) return null;
+  const referer = str(m.referer, 2048);
+  return {
+    url,
+    kind: kindOf(url, str(m.kind)),
+    how: str(m.how),
+    note: str(m.note),
+    lang: str(m.lang),
+    label: str(m.label),
+    content,
+    referer: /^https?:\/\//i.test(referer) ? referer : '',
+    ua: str(m.ua, 512),
+    ad: isAd(url) || isAd(referer),
+    at: Date.now(),
+  };
+}
+
+// Adds a find, or upgrades an earlier one with the same address when this one carries text.
+export function addFound(list: Found[], f: Found): Found[] {
+  const i = list.findIndex(x => x.url === f.url && x.kind === f.kind);
+  if (i >= 0) {
+    if (!f.content || list[i].content) return list;
+    const next = list.slice();
+    next[i] = { ...list[i], content: f.content, how: f.how, note: f.note || list[i].note };
+    return next;
+  }
+  return list.length >= MAX_FINDS ? list : [...list, f];
+}
+
+const isStream = (f: Found) => f.kind === 'HLS' || f.kind === 'DASH';
+
+// The extension's order: streams before files, the earliest first (an HLS master
+// playlist is fetched before its variants). Ads go last. Memory-only playlists need the helper.
+export function ranked(list: Found[], helper: boolean): Found[] {
+  const usable = list.filter(f => f.kind !== SUBTITLE && (helper || /^https?:/i.test(f.url)));
+  const score = (f: Found) => (f.ad ? 2 : 0) + (isStream(f) ? 0 : 1);
+  return usable.map((f, i) => ({ f, i })).sort((a, b) => score(a.f) - score(b.f) || a.i - b.i).map(x => x.f);
+}
+
+export const subtitles = (list: Found[]) => list.filter(f => f.kind === SUBTITLE);
+
+// When the hidden search may send on its own: a real stream found and nothing new for a moment,
+// or only real files and a longer wait. Ads alone are never sent without asking.
+export const QUIET_MS = 2000;
+export const FILE_WAIT_MS = 8000;
+
+export function autoPick(list: Found[], helper: boolean, now: number): Found | null {
+  const best = ranked(list, helper)[0];
+  if (!best || best.ad) return null;
+  const last = Math.max(...list.filter(f => f.kind !== SUBTITLE).map(f => f.at));
+  if (isStream(best)) return now - last >= QUIET_MS ? best : null;
+  const first = Math.min(...list.filter(f => f.kind !== SUBTITLE).map(f => f.at));
+  return now - first >= FILE_WAIT_MS && now - last >= QUIET_MS ? best : null;
+}
+
+export function describe(f: Found): string {
+  if (f.url.startsWith('blob:')) return 'Bellekteki liste';
+  try {
+    const u = new URL(f.url);
+    const name = decodeURIComponent(u.pathname.split('/').filter(Boolean).pop() || '');
+    return `${u.host}${name ? ' · ' + name : ''}`;
+  } catch {
+    return f.url;
+  }
+}

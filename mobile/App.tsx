@@ -4,11 +4,12 @@ import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { KodiSettings, KodiStatus, kodiStatus, openVideo, resolveLink } from './src/kodi';
+import { KodiSettings, KodiStatus, kodiStatus, openVideo, pageUrl, resolveLink } from './src/kodi';
 import { useSettings } from './src/settings';
 import { c } from './src/theme';
 import { NONE, Note } from './src/ui/common';
 import { tick } from './src/ui/feedback';
+import { Finder, FinderStatus } from './src/ui/Finder';
 import { PlayingTab } from './src/ui/PlayingTab';
 import { RemoteTab } from './src/ui/RemoteTab';
 import { SendTab } from './src/ui/SendTab';
@@ -31,6 +32,10 @@ export default function App() {
   const [link, setLink] = useState('');
   const [sendNote, setSendNote] = useState<Note>(NONE);
   const [toast, setToast] = useState('');
+  // A page being searched for its video: hidden at first, shown when needed.
+  const [page, setPage] = useState<{ url: string; id: number } | null>(null);
+  const [pageShown, setPageShown] = useState(false);
+  const [showSignal, setShowSignal] = useState(0);
   const busy = useRef(false);
 
   // First run (no Kodi yet) opens the settings, which start looking for Kodi on the network.
@@ -75,11 +80,15 @@ export default function App() {
   const send = async (raw: string) => {
     const r = resolveLink(raw);
     if (!r) {
+      const url = pageUrl(raw);
       setTab('send');
-      setSendNote({
-        kind: 'err',
-        text: 'Bu bir sayfa bağlantısı. Sayfanın içindeki videoyu bulmak sonraki aşamada gelecek; şimdilik YouTube ya da doğrudan video (.m3u8, .mp4) bağlantıları gider.',
-      });
+      if (!url) {
+        setSendNote({ kind: 'err', text: 'Bağlantı bulunamadı. http:// ya da https:// ile başlayan bir adres girin.' });
+        return;
+      }
+      setSendNote({ kind: 'idle', text: 'Sayfada video aranıyor…' });
+      setPageShown(false);
+      setPage({ url, id: Date.now() });
       return;
     }
     setSendNote({ kind: 'idle', text: 'Gönderiliyor…' });
@@ -176,6 +185,10 @@ export default function App() {
             )}
           </View>
 
+          {page && !pageShown ? (
+            <FinderStatus onShow={() => setShowSignal(n => n + 1)} onCancel={() => setPage(null)} />
+          ) : null}
+
           {toast ? (
             <Text style={styles.toast} accessibilityLiveRegion="polite" onPress={() => setToast('')}>
               {toast}
@@ -207,6 +220,29 @@ export default function App() {
             </View>
           )}
         </KeyboardAvoidingView>
+        {page && settings.host ? (
+          <Finder
+            key={page.id}
+            s={settings}
+            url={page.url}
+            showSignal={showSignal}
+            onVisible={() => {
+              setPageShown(true);
+              setSendNote({ kind: 'idle', text: '' });
+            }}
+            onClose={() => {
+              setPage(null);
+              setSendNote({ kind: 'idle', text: '' });
+            }}
+            onSent={text => {
+              setPage(null);
+              setSendNote({ kind: 'ok', text });
+              setLink('');
+              setTab('playing');
+              setTimeout(refresh, 800);
+            }}
+          />
+        ) : null}
       </SafeAreaView>
     </SafeAreaProvider>
   );
