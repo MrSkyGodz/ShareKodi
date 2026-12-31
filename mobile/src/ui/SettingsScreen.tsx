@@ -6,6 +6,7 @@ import { KodiSettings, kodiVersion } from '../kodi';
 import { c } from '../theme';
 import { Button, Card, Label, NONE, Note, NoteText, ui } from './common';
 import { tick } from './feedback';
+import { HelperCard } from './HelperCard';
 
 type Form = { host: string; port: string; user: string; pass: string };
 
@@ -156,6 +157,8 @@ export function SettingsScreen({ s, onSave }: { s: KodiSettings; onSave: (s: Kod
         </View>
         <NoteText note={note} />
       </Card>
+
+      {s.host ? <HelperCard s={s} /> : null}
 
       <Text style={[ui.help, { paddingHorizontal: 4 }]}>
         {'Kodi\'de: Ayarlar → Hizmetler → Kontrol → "HTTP üzerinden uzaktan kontrole izin ver". ' +

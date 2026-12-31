@@ -24,7 +24,6 @@ type Frame = { src: string; area: number };
 // It forwards hook.js's finds, lists the page's iframes, stops pop-up windows and,
 // while the search is hidden, keeps every player muted.
 const BRIDGE = `
-window.__skHidden = window.__skHidden !== false;
 (function () {
   if (window.__skBridge) return;
   window.__skBridge = true;
@@ -84,7 +83,8 @@ const REPLAY = `
   else window.addEventListener('load', function () { setTimeout(replay, 300); });
 })();
 `;
-const INJECT = `${BRIDGE}\n${HOOK_JS}\n${REPLAY}\ntrue;`;
+// Each new document starts hidden or not as the search is now.
+const inject = (hidden: boolean) => `window.__skHidden = ${hidden};\n${BRIDGE}\n${HOOK_JS}\n${REPLAY}\ntrue;`;
 
 // "www.site.com" and "player.site.com" count as one site; so do "a.site.com.tr" and "site.com.tr".
 const SECOND_LEVEL = /^(com|net|org|gov|edu|gen|web|bel|biz|info|tv|av|k12|co|ac|or|ne|go)$/;
@@ -153,16 +153,21 @@ export function Finder({ s, url, onSent, onClose, showSignal, onVisible }: Props
     onVisible();
   };
 
-  // Android back: back in the page, then close the browser.
+  // Back: back in the page, then close the browser. On the shared page itself it closes,
+  // since the history may still hold the player iframe tried on its own before.
+  const back = () => {
+    if (canGoBack && current !== url) web.current?.goBack();
+    else onClose();
+  };
+  const backEvent = useEffectEvent(back);
   useEffect(() => {
     if (phase !== 'visible') return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (canGoBack) web.current?.goBack();
-      else onClose();
+      backEvent();
       return true;
     });
     return () => sub.remove();
-  }, [phase, canGoBack, onClose]);
+  }, [phase]);
   const showEvent = useEffectEvent(show);
   useEffect(() => {
     if (showSignal) showEvent();
@@ -245,7 +250,7 @@ export function Finder({ s, url, onSent, onClose, showSignal, onVisible }: Props
               })()}
             </Text>
             <Pressable
-              onPress={() => web.current?.goBack()}
+              onPress={back}
               hitSlop={8}
               accessibilityRole="button"
               accessibilityLabel="Geri"
@@ -262,7 +267,7 @@ export function Finder({ s, url, onSent, onClose, showSignal, onVisible }: Props
           ref={web}
           style={{ flex: 1, backgroundColor: c.body }}
           source={source}
-          injectedJavaScriptBeforeContentLoaded={INJECT}
+          injectedJavaScriptBeforeContentLoaded={inject(phase !== 'visible')}
           injectedJavaScriptBeforeContentLoadedForMainFrameOnly={Platform.OS === 'android'}
           onMessage={onMessage}
           javaScriptEnabled
@@ -284,6 +289,7 @@ export function Finder({ s, url, onSent, onClose, showSignal, onVisible }: Props
           }}
           onLoadEnd={() => {
             loaded.current = true;
+            if (phase === 'visible') web.current?.injectJavaScript('window.__skHidden = false; true;');
           }}
           onNavigationStateChange={n => {
             setCanGoBack(n.canGoBack);

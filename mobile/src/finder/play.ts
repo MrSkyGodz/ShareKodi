@@ -105,7 +105,7 @@ export async function playFound(s: KodiSettings, f: Found, subs: Found[], title 
   const helper = await helperStatus(s);
   if (helper.enabled) return playViaHelper(s, f, subs, helper.version, title);
   if (!/^https?:\/\//i.test(f.url)) {
-    throw new KodiError("Bu video yalnızca bellekte; oynatmak için Kodi'ye ShareKodi yardımcısını kurun.");
+    throw new KodiError("Bu video yalnızca bellekte; oynatmak için Ayarlar → Kodi yardımcısı → Kur.");
   }
   const h = headersFor(f);
   const tail = Object.entries(h)
