@@ -736,7 +736,11 @@ async function init() {
   if (tab) currentTabId = tab.id;
 
   showTab(popupTab);
-  if (tab) loadVideos(tab);
+  if (tab) {
+    loadVideos(tab);
+    // New finds and sizes read later reach the open popup too.
+    chrome.storage.session.onChanged.addListener(c => { if (c.media) loadVideos(tab); });
+  }
   if (await loadConnection(host)) showHelperBanner();
 }
 
