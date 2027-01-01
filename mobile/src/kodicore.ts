@@ -12,6 +12,7 @@
 // One namespace: importScripts puts every top-level name into background.js's scope.
 const KodiCore = (() => {
   const HELPER_ID = 'plugin.video.sharekodi';
+  const SLEEP_HELPER = '1.5.0'; // the first helper with a sleep timer
   const MAX_SUBS_SENT = 8;
   // Kodi refuses JSON-RPC requests over 64 KB (MAX_HTTP_POST_SIZE); stay well under it.
   const STAGE_LIMIT = 48 * 1024;
@@ -195,6 +196,9 @@ const KodiCore = (() => {
 
   const notify = (env, message, data) => env.rpc('JSONRPC.NotifyAll', { sender: 'sharekodi', message, data });
 
+  // The helper stops playback itself, so it works with the phone locked; 0 cancels.
+  const setSleep = (env, minutes) => notify(env, 'sleep', { minutes });
+
   async function sendParts(env, id, parts) {
     for (let index = 0; index < parts.length; index++) await notify(env, 'stagepart', { id, index, text: parts[index] });
   }
@@ -221,11 +225,11 @@ const KodiCore = (() => {
 
   return {
     HELPER_ID, youtubeId, queuePosition, openVideo, upNext, playQueued, removeQueued, clearUpNext,
-    helperStatus, versionAtLeast, helperAppliesPrefs, sameHostOnly, splitForRpc, sendParts, stagePayload, stage
+    helperStatus, versionAtLeast, helperAppliesPrefs, sameHostOnly, splitForRpc, sendParts, stagePayload, stage, setSleep, SLEEP_HELPER
   };
 })();
 
 export const {
   HELPER_ID, youtubeId, queuePosition, openVideo, upNext, playQueued, removeQueued, clearUpNext,
-  helperStatus, versionAtLeast, helperAppliesPrefs, sameHostOnly, splitForRpc, sendParts, stagePayload, stage
+  helperStatus, versionAtLeast, helperAppliesPrefs, sameHostOnly, splitForRpc, sendParts, stagePayload, stage, setSleep, SLEEP_HELPER
 } = KodiCore;

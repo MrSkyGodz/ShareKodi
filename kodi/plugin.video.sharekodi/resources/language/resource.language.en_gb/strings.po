@@ -1,0 +1,16 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: en_gb\n"
+
+msgctxt "#32000"
+msgid "General"
+msgstr ""
+
+msgctxt "#32001"
+msgid "Resume videos where you left off"
+msgstr ""
+
+msgctxt "#32002"
+msgid "Remembers the position of videos sent with ShareKodi. When off, nothing is stored."
+msgstr ""

@@ -5,8 +5,10 @@ Builds the ListItem for a video staged by the service: local playlist or remote 
 request headers for every segment, InputStream Adaptive for HLS/DASH when it is enabled,
 and the browser's subtitles attached as local SRT files.
 """
+import json
 import os
 import sys
+import time
 from urllib.parse import parse_qsl
 
 import xbmc
@@ -17,25 +19,9 @@ from resources.lib import common, langprefs, subtitles
 
 MIME = {'hls': 'application/vnd.apple.mpegurl', 'dash': 'application/dash+xml'}
 
-# Notifications follow Kodi's interface language: Turkish, otherwise English.
-TEXTS = {
-    'tr': {'no_item': 'Video bilgisi alınamadı', 'no_service': 'ShareKodi servisi çalışmıyor',
-           'how': "Kuruldu. Bu eklenti kendi başına açılmaz: videoyu tarayıcıdaki ShareKodi eklentisiyle (videoya sağ tıkla → Kodi'ye gönder) ya da telefondaki ShareKodi uygulamasıyla gönder."},
-    'en': {'no_item': "Couldn't get the video details", 'no_service': "The ShareKodi service isn't running",
-           'how': "Installed. This add-on isn't opened on its own: send a video with the ShareKodi browser extension (right-click the video → Send to Kodi) or the ShareKodi phone app."},
-}
-
-
-def text(key):
-    try:
-        lang = xbmc.getLanguage(xbmc.ISO_639_1)
-    except Exception:
-        lang = 'en'
-    return TEXTS.get(lang, TEXTS['en'])[key]
-
 
 def fail(handle, key):
-    xbmcgui.Dialog().notification('ShareKodi', text(key), xbmcgui.NOTIFICATION_ERROR, 6000)
+    xbmcgui.Dialog().notification('ShareKodi', common.text(key), xbmcgui.NOTIFICATION_ERROR, 6000)
     xbmcplugin.setResolvedUrl(handle, False, xbmcgui.ListItem())
 
 
@@ -44,7 +30,7 @@ def main():
     params = dict(parse_qsl(sys.argv[2].lstrip('?')))
     if not params.get('id'):
         # Opened from the Video add-ons list: explain instead of failing
-        xbmcgui.Dialog().ok('ShareKodi Helper', text('how'))
+        xbmcgui.Dialog().ok('ShareKodi Helper', common.text('how'))
         xbmcplugin.endOfDirectory(handle, succeeded=False)
         return
     item = common.wait_item(params.get('id', ''))
@@ -109,6 +95,9 @@ def main():
     except RuntimeError:
         before = ''
     watch = langprefs.StartWatch()
+    # The service outlives this script, so it does the resuming.
+    xbmcgui.Window(10000).setProperty(common.PLAYING_PROPERTY, json.dumps(
+        {'url': item.get('url', ''), 'title': item.get('title', ''), 'time': time.time()}))
     xbmcplugin.setResolvedUrl(handle, True, li)
     # Here, not in the app or the browser: a video from the queue starts when they are closed.
     if item.get('langPrefs'):

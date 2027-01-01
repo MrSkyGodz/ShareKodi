@@ -13,12 +13,34 @@ import xbmcvfs
 ADDON_ID = 'plugin.video.sharekodi'
 STAGE_DIR = xbmcvfs.translatePath('special://temp/sharekodi/')
 PORT_PROPERTY = 'sharekodi.port'
+PLAYING_PROPERTY = 'sharekodi.playing'
 ID_RE = re.compile(r'^[A-Za-z0-9_-]{8,64}$')
 MAX_AGE = 6 * 3600  # staged items older than this are deleted
 
 
 def log(msg, level=xbmc.LOGINFO):
     xbmc.log('[ShareKodi] %s' % msg, level)
+
+
+# Notifications follow Kodi's interface language: Turkish, otherwise English.
+TEXTS = {
+    'tr': {'no_item': 'Video bilgisi alınamadı', 'no_service': 'ShareKodi servisi çalışmıyor',
+           'how': "Kuruldu. Bu eklenti kendi başına açılmaz: videoyu tarayıcıdaki ShareKodi eklentisiyle (videoya sağ tıkla → Kodi'ye gönder) ya da telefondaki ShareKodi uygulamasıyla gönder."},
+    'en': {'no_item': "Couldn't get the video details", 'no_service': "The ShareKodi service isn't running",
+           'how': "Installed. This add-on isn't opened on its own: send a video with the ShareKodi browser extension (right-click the video → Send to Kodi) or the ShareKodi phone app."},
+}
+TEXTS['tr'].update({'resumed': 'Kaldığı yerden: %s', 'sleep_set': 'Uyku zamanlayıcısı: %d dk',
+                    'sleep_off': 'Uyku zamanlayıcısı iptal edildi', 'sleep_soon': 'Oynatma 1 dakika sonra duracak'})
+TEXTS['en'].update({'resumed': 'Resumed at %s', 'sleep_set': 'Sleep timer: %d min',
+                    'sleep_off': 'Sleep timer cancelled', 'sleep_soon': 'Playback stops in 1 minute'})
+
+
+def text(key):
+    try:
+        lang = xbmc.getLanguage(xbmc.ISO_639_1)
+    except Exception:
+        lang = 'en'
+    return TEXTS.get(lang, TEXTS['en'])[key]
 
 
 def kodi_major():

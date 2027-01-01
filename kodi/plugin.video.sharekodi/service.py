@@ -15,9 +15,11 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote
 
 import xbmc
+import xbmcaddon
 import xbmcgui
+import xbmcvfs
 
-from resources.lib import common, live
+from resources.lib import common, live, resume
 
 
 # Only the playlist is fetched over HTTP (subtitles are handed to Kodi as files).
@@ -53,6 +55,85 @@ MAX_PARTS = 64          # 64 x ~40 KB: far more than any playlist needs
 PART_TTL = 60.0         # seconds a half-received item is kept
 
 
+RESUME_FILE = xbmcvfs.translatePath('special://profile/addon_data/%s/resume.json' % common.ADDON_ID)
+PENDING_TTL = 60.0      # older: that start failed, and this playback is something else
+
+
+def resume_on():
+    # a new Addon() each time, or a changed setting isn't seen
+    return xbmcaddon.Addon(common.ADDON_ID).getSetting('resume') != 'false'
+
+
+def notify(text):
+    xbmcgui.Dialog().notification('ShareKodi', text, xbmcgui.NOTIFICATION_INFO, 5000)
+
+
+class Resume(xbmc.Player):
+    """Remembers where a video sent by ShareKodi was left. Kodi's own bookmarks can't: every
+    send has a new address. The position is gone once playback stops, so it is sampled."""
+
+    def __init__(self):
+        super().__init__()
+        self.lock = threading.RLock()
+        self.forget()
+
+    def forget(self):
+        self.key, self.file, self.pos, self.total = '', '', 0.0, 0.0
+
+    def flush(self):
+        with self.lock:
+            if self.key and resume_on():
+                try:
+                    resume.save(RESUME_FILE, self.key, self.pos, self.total)
+                    common.log('resume: left at %d of %d s' % (self.pos, self.total))
+                except OSError as e:
+                    common.log('resume not saved: %s' % e)
+            self.forget()
+
+    def onPlayBackStarted(self):  # also when a video replaces one that never reported "stopped"
+        self.flush()
+
+    def onPlayBackStopped(self):
+        self.flush()
+
+    def onPlayBackEnded(self):
+        self.flush()
+
+    def onAVStarted(self):
+        window = xbmcgui.Window(10000)
+        pending = window.getProperty(common.PLAYING_PROPERTY)
+        window.clearProperty(common.PLAYING_PROPERTY)
+        with self.lock:
+            self.flush()
+            try:
+                item = json.loads(pending)
+                if time.time() - item['time'] > PENDING_TTL:
+                    return
+                key = resume.key_for(item.get('url'), item.get('title'))
+                if not key:
+                    return
+                self.key, self.file = key, self.getPlayingFile()
+                total = self.getTotalTime()
+                at = resume.lookup(RESUME_FILE, key, total) if resume_on() else 0
+                common.log('resume: duration %d s, continuing at %d s' % (total, at))
+                if at:
+                    self.seekTime(at)
+                    notify(common.text('resumed') % resume.clock(at))
+            except (ValueError, KeyError, TypeError, RuntimeError):
+                pass  # not ours, or already stopped
+
+    def sample(self):
+        with self.lock:
+            try:
+                # another video may be playing before its callbacks have run
+                if self.key and self.isPlaying() and self.getPlayingFile() == self.file:
+                    pos, total = self.getTime(), self.getTotalTime()
+                    if total > 0:
+                        self.pos, self.total = pos, total
+            except RuntimeError:
+                pass
+
+
 class Service(xbmc.Monitor):
     """Kodi's JSON-RPC takes at most 64 KB per request, so the extension sends a large
     playlist as numbered "stagepart" notifications plus one "stage" that says how many
@@ -64,6 +145,7 @@ class Service(xbmc.Monitor):
         self.parts = {}     # id -> {index: text}
         self.waiting = {}   # id -> (payload, count)
         self.seen = {}      # id -> first time seen, for dropping leftovers
+        self.sleep = resume.SleepTimer()
 
     def onNotification(self, sender, method, data):
         if sender != 'sharekodi':
@@ -77,8 +159,29 @@ class Service(xbmc.Monitor):
                 self.add_part(json.loads(data))
             elif method.endswith('stage'):
                 self.add_stage(json.loads(data))
+            elif method.endswith('sleep'):
+                self.set_sleep(json.loads(data))
         except Exception as e:
             common.log('stage failed: %s' % e, xbmc.LOGERROR)
+
+    def set_sleep(self, payload):
+        minutes = resume.sleep_minutes(payload)
+        if minutes is None:
+            common.log('sleep: bad minutes', xbmc.LOGWARNING)
+            return
+        with self.lock:
+            self.sleep.set(minutes, time.monotonic())
+        common.log('sleep timer: %d min' % minutes)
+        notify(common.text('sleep_set') % minutes if minutes else common.text('sleep_off'))
+
+    def tick_sleep(self, player):
+        with self.lock:
+            due = self.sleep.tick(time.monotonic())
+        if due == 'warn':
+            notify(common.text('sleep_soon'))
+        elif due == 'stop':
+            common.log('sleep timer: stopping playback')
+            player.stop()
 
     def add_stage(self, payload):
         count = int(payload.pop('parts', 0) or 0)
@@ -143,7 +246,12 @@ def main():
     common.log('service started, local port %d' % port)
 
     monitor = Service()
-    monitor.waitForAbort()
+    player = Resume()
+    while not monitor.waitForAbort(1):
+        player.sample()
+        monitor.tick_sleep(player)
+
+    player.flush()  # Kodi is closing while something plays
 
     live.stop()
     server.shutdown()
