@@ -197,7 +197,7 @@ export const tr = {
   scan_names: 'Bilinen adlar deneniyor…',
   scan_net: '{net}.x taranıyor (port {port})…',
   scan_none:
-    'Kodi bulunamadı. Kodi açık ve bu telefonla aynı ağda mı? Kodi\'de Ayarlar → Hizmetler → Kontrol: önce bir şifre belirleyin (kullanıcı adı: kodi), sonra "HTTP üzerinden uzaktan kontrole izin ver" seçeneğini açın. Kodi {port} portunda aranır: Kodi\'nin web portu farklıysa yukarıya yazıp tekrar ara ya da adresi elle gir.',
+    "Kodi bulunamadı. En sık sebep: yeni kurulan Kodi'de uzaktan kontrol kapalı gelir. TV'de kumandayla: Kodi → Ayarlar → Hizmetler → Kontrol → önce bir şifre belirle (kullanıcı adı kodi), sonra \"HTTP üzerinden uzaktan kontrole izin ver\"i aç ve tekrar ara. Açıksa: Kodi açık ve aynı Wi-Fi ağında mı? Kodi {port} portunda aranır; web portu farklıysa onu yazıp tekrar ara ya da adresi elle gir.",
   scan_stopped: 'Durduruldu.',
   scan_again: 'Tekrar ara',
   scan_start: 'Ağda Kodi ara',
@@ -475,7 +475,7 @@ export const en: Record<Key, string> = {
   scan_names: 'Trying known device names…',
   scan_net: 'Searching {net}.x (port {port})…',
   scan_none:
-    'No Kodi found. Is Kodi on and on the same network as this phone? In Kodi, Settings → Services → Control: set a password first (username: kodi), then turn on "Allow remote control via HTTP". Kodi is looked for on port {port}: if its web port differs, enter it above and search again, or type the address.',
+    "No Kodi found. The usual reason: a newly installed Kodi has remote control off. On the TV, with its remote: Kodi → Settings → Services → Control → set a password first (username kodi), then turn on \"Allow remote control via HTTP\" and search again. If it is on: is Kodi running and on the same Wi-Fi? Kodi is looked for on port {port}; if its web port differs, enter it and search again, or type the address.",
   scan_stopped: 'Stopped.',
   scan_again: 'Search again',
   scan_start: 'Find Kodi on network',
