@@ -54,9 +54,9 @@ button:disabled { opacity: .45; cursor: default; }
 .top {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   height: 48px;
-  padding: 0 8px 0 16px;
+  padding: 0 6px 0 14px;
   border-bottom: 1px solid var(--line);
   position: relative;
 }
@@ -68,7 +68,10 @@ button:disabled { opacity: .45; cursor: default; }
 .dot.off { background: var(--bad); }
 
 .tabs { display: flex; gap: 2px; }
-.tabs button { padding: 6px 8px; border-radius: 8px; color: var(--muted); font-weight: 600; }
+.tabs button { padding: 6px 7px; border-radius: 8px; color: var(--muted); font-size: 12px; font-weight: 600; }
+/* four tabs leave little room: the Kodi name keeps at least a few letters, its switcher a narrow chevron */
+.conn-name { min-width: 36px; }
+#kodiBtn { width: 20px; }
 .tabs button:hover { color: var(--ink); }
 .tabs button[aria-selected="true"] { background: var(--key-hi); color: var(--ink); }
 
@@ -180,7 +183,6 @@ button:disabled { opacity: .45; cursor: default; }
   font-weight: 600;
 }
 .idle :is(.now-title, .mini-title) { color: var(--muted); font-weight: 400; }
-#paneNow, #paneRemote { min-height: 470px; }
 #paneNow { gap: 6px; }
 .now { display: flex; gap: 12px; }
 .now-art { flex: none; width: 74px; height: 104px; object-fit: cover; border-radius: 10px; background: var(--key); }
