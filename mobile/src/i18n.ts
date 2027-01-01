@@ -54,6 +54,7 @@ export const tr = {
   err_queue_plugin: 'Başka bir eklentinin bağlantısı (ör. YouTube) sıraya eklenemez. Hemen oynatın.',
   err_nothing_playing: "Kodi'de şu an oynayan bir şey yok.",
   speed_sync_on: "Bu hız için Kodi'de 'Oynatmayı ekrana eşitle' açıldı.",
+  err_tempo: "Bu Kodi bu hızda oynatamadı, normal hıza dönüldü. Kodi'de ses 'passthrough' açıksa kapatmak işe yarayabilir.",
   err_helper_update: "Bu video büyük; Kodi'deki ShareKodi yardımcısını güncelleyin.",
   err_memory_only: 'Bu video yalnızca bellekte; oynatmak için Ayarlar → Kodi yardımcısı → Kur.',
   // found videos
@@ -342,6 +343,7 @@ export const en: Record<Key, string> = {
   err_queue_plugin: "Another add-on's link (such as YouTube) can't be queued. Play it now.",
   err_nothing_playing: 'Nothing is playing on Kodi.',
   speed_sync_on: "'Sync playback to display' was turned on in Kodi for this speed.",
+  err_tempo: "This Kodi could not play at that speed, so it is back to normal. Turning off audio passthrough in Kodi may help.",
   err_helper_update: 'This video is large; update the ShareKodi helper in Kodi.',
   err_memory_only: 'This video exists only in memory; to play it go to Settings → Kodi helper → Set up.',
   memory_list: 'Playlist from memory',

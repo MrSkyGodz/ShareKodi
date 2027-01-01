@@ -245,7 +245,30 @@ const KodiCore = (() => {
       await new Promise(done => setTimeout(done, 1000)); // just after the setting changes Kodi may refuse once
       await env.rpc('Player.SetTempo', { playerid, tempo });
     }
+    // Some Kodis (Android audio output, passthrough) accept the tempo but keep playing at 1x with
+    // broken sound: measure, and undo it there.
+    if (value !== 1 && !(await tempoTook(env, playerid, value))) {
+      await env.rpc('Player.SetTempo', { playerid, tempo: 1 + 1e-9 }).catch(() => {});
+      if (!sync) await env.rpc('Settings.SetSettingValue', { setting: SYNC_SETTING, value: false }).catch(() => {});
+      throw Object.assign(new Error('tempo_unsupported'), { code: 'tempo_unsupported' });
+    }
     return !sync;
+  }
+
+  // Whether the video clock moves at about the chosen rate; a paused video counts as yes.
+  async function tempoTook(env, playerid, value) {
+    const at = async () => {
+      const p = await env.rpc('Player.GetProperties', { playerid, properties: ['time', 'speed'] });
+      const t = p.time;
+      return { speed: p.speed, pos: t.hours * 3600 + t.minutes * 60 + t.seconds + t.milliseconds / 1000, now: Date.now() };
+    };
+    await new Promise(done => setTimeout(done, 1000)); // let the change settle
+    const a = await at();
+    await new Promise(done => setTimeout(done, 3000));
+    const b = await at();
+    if (a.speed === 0 || b.speed === 0) return true;
+    const rate = (b.pos - a.pos) / ((b.now - a.now) / 1000);
+    return Math.abs(rate - value) < Math.abs(rate - 1) && Math.abs(rate - value) < 0.15;
   }
 
   return {

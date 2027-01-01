@@ -780,7 +780,8 @@ function setupAllowed(method, p) {
     // unknownsources: setup wizard; usedisplayasclock: the remote's speed picker needs it on.
     case 'Settings.GetSettingValue': return ['addons.unknownsources', 'videoplayer.usedisplayasclock'].includes(p.setting);
     // unknownsources: Kodi asks on the TV first; usedisplayasclock: a chosen speed needs it (KodiCore.setSpeed).
-    case 'Settings.SetSettingValue': return ['addons.unknownsources', 'videoplayer.usedisplayasclock'].includes(p.setting) && p.value === true;
+    // usedisplayasclock may also go back off when a tempo did not take.
+    case 'Settings.SetSettingValue': return (p.setting === 'addons.unknownsources' && p.value === true) || (p.setting === 'videoplayer.usedisplayasclock' && typeof p.value === 'boolean');
     case 'GUI.ActivateWindow': return SETUP_WINDOWS.includes(JSON.stringify([p.window, ...(p.parameters || [])]));
     case 'GUI.GetProperties': return JSON.stringify(p.properties) === '["currentwindow"]';
     case 'Addons.GetAddons': return p.type === 'xbmc.python.pluginsource' && p.installed === false;

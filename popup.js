@@ -556,7 +556,10 @@ const executeAction = action => player != null && rpc('Input.ExecuteAction', { a
 // The shared KodiCore.setSpeed turns on "Sync playback to display" when a tempo needs it.
 async function setSpeed(value) {
   if (player == null) { setStatus(t('nothing_playing')); return; }
-  const turnedOn = await KodiCore.setSpeed({ rpc }, player, value);
+  setStatus(t('speed_checking'));
+  const turnedOn = await KodiCore.setSpeed({ rpc }, player, value).catch(e => {
+    throw e.code === 'tempo_unsupported' ? new Error(t('speed_unsupported')) : e;
+  });
   setStatus(t(turnedOn ? 'speed_set_sync' : 'speed_set', { v: value }), 'ok');
 }
 

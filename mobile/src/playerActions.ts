@@ -24,7 +24,10 @@ export async function currentSpeed(s: KodiSettings): Promise<number> {
 // The shared setSpeed (kodicore.js) turns on "Sync playback to display" when a tempo needs it:
 // resolves to true then.
 export async function setPlaybackSpeed(s: KodiSettings, value: number): Promise<boolean> {
-  return core.setSpeed(kodiEnv(s), await videoPlayer(s), value);
+  const playerid = await videoPlayer(s);
+  return core.setSpeed(kodiEnv(s), playerid, value).catch((e: { code?: string }) => {
+    throw e?.code === 'tempo_unsupported' ? new KodiError(t('err_tempo')) : e;
+  });
 }
 
 // Next / previous chapter; Kodi takes a big step where the video has no chapters.

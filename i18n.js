@@ -92,6 +92,8 @@ const STRINGS = {
     opt_kodi_delete_label: '{k} kaydını sil', opt_kodi_confirm: '{k} kaydı silinsin mi?',
     opt_kodi_new: 'Yeni Kodi: adresini yaz ya da ağda ara.',
     speed_set_sync: 'Hız: {v}×. Bunun için Kodi\'de "Oynatmayı ekrana eşitle" açıldı.',
+    speed_checking: 'Hız deneniyor…',
+    speed_unsupported: 'Bu Kodi bu hızda oynatamadı, normal hıza dönüldü. Kodi\'de ses "passthrough" açıksa kapatmak işe yarayabilir.',
     chprev: 'Önceki bölüm (yoksa büyük adım)', chnext: 'Sonraki bölüm (yoksa büyük adım)',
     back600: '10 dk geri', fwd600: '10 dk ileri',
     // popup: remote
@@ -318,6 +320,8 @@ const STRINGS = {
     opt_kodi_delete_label: 'Delete {k}', opt_kodi_confirm: 'Delete {k}?',
     opt_kodi_new: 'New Kodi: type its address or search the network.',
     speed_set_sync: 'Speed: {v}×. "Sync playback to display" was turned on in Kodi for it.',
+    speed_checking: 'Trying the speed…',
+    speed_unsupported: 'This Kodi could not play at that speed, so it is back to normal. Turning off audio passthrough in Kodi may help.',
     chprev: 'Previous chapter (or big step)', chnext: 'Next chapter (or big step)',
     back600: 'Back 10 min', fwd600: 'Forward 10 min',
     now_offline: "Can't reach Kodi", key_space: 'Space', key_next: '{k}: next',
