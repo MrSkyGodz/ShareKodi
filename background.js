@@ -95,10 +95,9 @@ async function setSizeReferer(target, referer) {
     }]
   });
 }
-async function readFileSizeNow(tabId, url, referer) {
-  const { fileSize } = await chrome.storage.sync.get({ fileSize: true });
-  if (!fileSize) return;
-  const readRange = async (start, end, from) => {
+// Reads bytes of url from the extension with the page's Referer; call clearSizeReferer after.
+function rangeReader(url, referer) {
+  return async (start, end, from) => {
     const target = from ? new URL(from, url).href : url; // a playlist's segment
     await setSizeReferer(target, referer);
     const ctrl = new AbortController();
@@ -109,11 +108,26 @@ async function readFileSizeNow(tabId, url, referer) {
       return new Uint8Array(await res.arrayBuffer());
     } catch { return null; } finally { clearTimeout(timer); }
   };
+}
+const clearSizeReferer = () => chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [SIZE_RULE] }).catch(() => {});
+// A "file" that is in fact a playlist (see playlistKindOf) goes to Kodi as one.
+function realKind(url, referer, kind) {
+  if (kind !== 'Dosya' || !/^https?:/i.test(url)) return Promise.resolve(kind);
+  const p = sizeQueue.then(async () => {
+    try { return (await playlistKindOf(rangeReader(url, referer))) || kind; } finally { await clearSizeReferer(); }
+  });
+  sizeQueue = p.catch(() => {});
+  return p.catch(() => kind);
+}
+
+async function readFileSizeNow(tabId, url, referer) {
+  const { fileSize } = await chrome.storage.sync.get({ fileSize: true });
+  if (!fileSize) return;
   let size = null;
   try {
-    size = await videoSize(readRange);
+    size = await videoSize(rangeReader(url, referer));
   } finally {
-    await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [SIZE_RULE] }).catch(() => {});
+    await clearSizeReferer();
   }
   if (!size) return;
   const media = await getMedia();
@@ -579,11 +593,12 @@ async function playViaHelper(tg) {
   // another site. The helper sends these headers with every segment: no cookies then.
   if (tg.content && headers.Cookie && !sameHostOnly(tg.content, tg.file)) delete headers.Cookie;
 
+  const kind = tg.content ? tg.kind : await realKind(tg.file, tg.referer, tg.kind);
   const id = crypto.randomUUID().replace(/-/g, '');
   const data = {
     id,
     url: tg.content ? '' : tg.file,
-    kind: { HLS: 'hls', DASH: 'dash' }[tg.kind] || 'file',
+    kind: { HLS: 'hls', DASH: 'dash' }[kind] || 'file',
     headers,
     subtitles,
     playlist: tg.content || '',

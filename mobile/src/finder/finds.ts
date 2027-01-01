@@ -2,7 +2,7 @@
 // The page can post anything to the app, so every message is checked here the way the
 // extension's bridge.js checks it: only http(s) addresses, blob: only with its playlist text.
 
-import { sizeReadable, videoSize } from './videosize';
+import { playlistKindOf, sizeReadable, videoSize } from './videosize';
 
 export const SUBTITLE = 'Altyazı';
 const MAX_CONTENT = 1536 * 1024;
@@ -122,10 +122,9 @@ export function shortUrl(url: string): string {
   }
 }
 
-// A video's picture size, read from the start of the file (or an HLS master playlist) with
-// the extension's videosize.js; asked for the way the page would, outside the page (no CORS).
-export async function readFileNote(f: Found): Promise<string> {
-  const readRange = async (start: number, end: number, from?: string) => {
+// Reads bytes of a find the way the page would, outside the page (no CORS).
+function rangeReader(f: Found) {
+  return async (start: number, end: number, from?: string) => {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 8000);
     try {
@@ -144,8 +143,19 @@ export async function readFileNote(f: Found): Promise<string> {
       clearTimeout(timer);
     }
   };
-  const size = await videoSize(readRange);
+}
+
+// A video's picture size, read from the start of the file (or an HLS master playlist) with
+// the extension's videosize.js.
+export async function readFileNote(f: Found): Promise<string> {
+  const size = await videoSize(rangeReader(f));
   return size ? `res=${size.width}x${size.height}` : '';
+}
+
+// A find's kind as Kodi must be told it: a "file" that is in fact a playlist is one.
+export async function realKind(f: Found): Promise<Kind> {
+  if (f.kind !== 'Dosya' || !/^https?:/i.test(f.url)) return f.kind;
+  return ((await playlistKindOf(rangeReader(f))) as Kind) || f.kind;
 }
 
 // hook.js notes a playlist's resolution as "res=1920x1080": shown whole, as in the extension's

@@ -301,6 +301,20 @@ async function videoSize(readRange, depth = 0) {
   return null;
 }
 
+// 'HLS' or 'DASH' when a file found without a known kind is in fact a playlist, else ''.
+// A player given a playlist straight (iOS plays HLS itself) shows only its address, and
+// addresses such as master.txt don't say what they are: its first bytes do.
+async function playlistKindOf(readRange) {
+  try {
+    const b = await readRange(0, 1023);
+    if (!b) return '';
+    const s = new TextDecoder().decode(b).replace(/^\uFEFF/, '').trimStart();
+    if (s.startsWith('#EXTM3U')) return 'HLS';
+    if (/^(?:<\?xml[^>]*>\s*)?<MPD[\s>]/i.test(s)) return 'DASH';
+  } catch { /* not readable: leave the kind as it is */ }
+  return '';
+}
+
 // Whether a reply to readRange may be read: a range (206), or a whole small file (a playlist
 // served without ranges). Anything else is not read, so a video is never downloaded whole.
 function sizeReadable(res) {

@@ -2,7 +2,7 @@
 // through the ShareKodi helper add-on when it is installed (headers, subtitles, playlists
 // that exist only in memory), otherwise as Kodi's "url|Header=value" form.
 import { KodiError, KodiSettings, kodiRpc, openVideo } from '../kodi';
-import { Found, describe, quality } from './finds';
+import { Found, describe, quality, realKind } from './finds';
 
 // How a queued item is listed: the page title and, as one page gives several, its size.
 const queueLabel = (f: Found, title: string) => (title ? [title, quality(f)].filter(Boolean).join(' · ') : describe(f));
@@ -80,10 +80,11 @@ async function playViaHelper(s: KodiSettings, f: Found, subs: Found[], version: 
     .map(x => ({ url: /^https?:/i.test(x.url) ? x.url : '', lang: x.lang, label: x.label, content: x.content }));
 
   const id = newId();
+  const kind = await realKind(f);
   const data: Record<string, unknown> = {
     id,
     url: f.content ? '' : f.url,
-    kind: f.kind === 'HLS' ? 'hls' : f.kind === 'DASH' ? 'dash' : 'file',
+    kind: kind === 'HLS' ? 'hls' : kind === 'DASH' ? 'dash' : 'file',
     headers: headersFor(f),
     subtitles,
     playlist: f.content,
