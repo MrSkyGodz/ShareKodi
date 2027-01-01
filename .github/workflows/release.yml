@@ -21,7 +21,7 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - run: npm ci
       - run: npx expo prebuild -p android --no-install
-      - run: ./gradlew assembleRelease --no-daemon -Dorg.gradle.jvmargs=-Xmx4g
+      - run: ./gradlew assembleRelease bundleRelease --no-daemon -Dorg.gradle.jvmargs=-Xmx4g
         working-directory: mobile/android
       - name: Sign with the release key
         env:
@@ -34,9 +34,15 @@ jobs:
           "$SIGNER" sign --ks "$RUNNER_TEMP/release.jks" --ks-pass env:KEYPASS --ks-key-alias sharekodi \
             --out ../dist/ShareKodi.apk android/app/build/outputs/apk/release/app-release.apk
           "$SIGNER" verify --print-certs ../dist/ShareKodi.apk | head -3
+          # Google Play takes the bundle, signed with the same (upload) key; the debug signature goes first.
+          cp android/app/build/outputs/bundle/release/app-release.aab "$RUNNER_TEMP/app.aab"
+          zip -qd "$RUNNER_TEMP/app.aab" 'META-INF/*' || true
+          jarsigner -keystore "$RUNNER_TEMP/release.jks" -storepass:env KEYPASS -sigalg SHA256withRSA -digestalg SHA-256 \
+            -signedjar ../dist/ShareKodi-GooglePlay.aab "$RUNNER_TEMP/app.aab" sharekodi
+          jarsigner -verify ../dist/ShareKodi-GooglePlay.aab | tail -1
           rm "$RUNNER_TEMP/release.jks"
       - uses: actions/upload-artifact@v4
-        with: { name: android, path: dist/ShareKodi.apk }
+        with: { name: android, path: 'dist/ShareKodi*' }
 
   ios:
     runs-on: macos-15
