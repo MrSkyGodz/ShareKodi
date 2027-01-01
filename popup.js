@@ -451,7 +451,8 @@ function renderIdle(offline) {
   nowFile = '';
   document.body.classList.add('idle');
   $('nowTitle').textContent = $('miniTitle').textContent = t(offline ? 'now_offline' : 'now_idle');
-  $('nowArt').hidden = true;
+  $('nowArt').hidden = $('miniArt').hidden = true;
+  $('miniTime').textContent = '';
   $('nowTitle').title = offline || '';
   $('seekTip').hidden = true;
   $('bar').setAttribute('aria-valuenow', '0');
@@ -467,10 +468,10 @@ let volHeld = false;
 function renderVolume(app) {
   if (!app) return;
   if (!volHeld) { // not under the user's pointer
-    $('vol').value = app.volume ?? 0;
-    $('volNum').textContent = app.muted ? '0' : String(app.volume ?? '–');
+    document.querySelectorAll('.vol').forEach(v => { v.value = app.volume ?? 0; });
+    document.querySelectorAll('.vol-num').forEach(n => { n.textContent = app.muted ? '0' : String(app.volume ?? '–'); });
   }
-  $('vol').classList.toggle('muted', !!app.muted);
+  document.querySelectorAll('.vol').forEach(v => v.classList.toggle('muted', !!app.muted));
   document.querySelector('[data-act="mute"]').setAttribute('aria-pressed', String(!!app.muted));
 }
 
@@ -484,9 +485,10 @@ function webArt(item) {
 
 let badArt = '';
 function showArt(url) {
-  const img = $('nowArt');
-  if (url && img.dataset.want !== url) { img.dataset.want = url; img.src = url; }
-  img.hidden = !url || url === badArt;
+  for (const img of [$('nowArt'), $('miniArt')]) {
+    if (url && img.dataset.want !== url) { img.dataset.want = url; img.src = url; }
+    img.hidden = !url || url === badArt;
+  }
 }
 
 function safeDecode(s) {
@@ -530,6 +532,7 @@ async function refreshNow() {
     $('bar').setAttribute('aria-valuenow', String(Math.round(pr.percentage || 0)));
     $('tNow').textContent = clock(pr.time);
     $('tTotal').textContent = clock(pr.totaltime);
+    $('miniTime').textContent = `${clock(pr.time)} / ${clock(pr.totaltime)}`;
     $('ppIcon').innerHTML = $('miniPP').innerHTML = pr.speed === 0
       ? '<path d="M7 5v14l11-7z"/>'
       : '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>';
@@ -587,8 +590,6 @@ const ACTIONS = {
   mute: () => rpc('Application.SetMute', { mute: 'toggle' }),
   volup: () => rpc('Application.SetVolume', { volume: 'increment' }),
   voldown: () => rpc('Application.SetVolume', { volume: 'decrement' }),
-  chprev: () => executeAction('chapterorbigstepback'),
-  chnext: () => executeAction('chapterorbigstepforward'),
   back600: () => executeAction('bigstepback'),
   fwd600: () => executeAction('bigstepforward'),
   sub: cycleSubtitle,
@@ -810,12 +811,13 @@ function wireRemote() {
     setStatus(t('copied'), 'ok');
   };
 
-  const vol = $('vol');
-  const release = () => setTimeout(() => { volHeld = false; vol.blur(); }, 0);
-  vol.onpointerdown = () => { volHeld = true; };
-  vol.onpointerup = vol.onpointercancel = release;
-  vol.oninput = () => { $('volNum').textContent = vol.value; };
-  vol.onchange = () => run(() => rpc('Application.SetVolume', { volume: Number(vol.value) }));
+  document.querySelectorAll('.vol').forEach(vol => {
+    const release = () => setTimeout(() => { volHeld = false; vol.blur(); }, 0);
+    vol.onpointerdown = () => { volHeld = true; };
+    vol.onpointerup = vol.onpointercancel = release;
+    vol.oninput = () => { vol.nextElementSibling.textContent = vol.value; };
+    vol.onchange = () => run(() => rpc('Application.SetVolume', { volume: Number(vol.value) }));
+  });
 
   // Typing box: text goes to Kodi's open keyboard; a link plays the video.
   const box = $('typeText');
@@ -929,7 +931,7 @@ async function init() {
   $('tabVideos').onclick = () => showTab('videos');
   $('tabNow').onclick = () => showTab('now');
   $('tabRemote').onclick = () => showTab('remote');
-  $('nowArt').onerror = () => { badArt = $('nowArt').dataset.want; $('nowArt').hidden = true; };
+  $('nowArt').onerror = $('miniArt').onerror = e => { badArt = e.target.dataset.want; $('nowArt').hidden = $('miniArt').hidden = true; };
   $('tabHistory').onclick = () => showTab('history');
   $('histSearch').oninput = renderHistory;
   wireLive();
