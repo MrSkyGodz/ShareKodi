@@ -34,7 +34,7 @@ function base64(text: string): string {
   return btoa(String.fromCharCode(...new TextEncoder().encode(text)));
 }
 
-const baseUrl = (s: KodiSettings) => `${s.https ? 'https' : 'http'}://${s.host}:${s.port}`;
+export const baseUrl = (s: KodiSettings) => `${s.https ? 'https' : 'http'}://${s.host}:${s.port}`;
 
 export async function kodiRpc<T = any>(s: KodiSettings, method: string, params?: object): Promise<T> {
   if (!s.host) throw new KodiError(t('err_no_host'));
@@ -209,6 +209,7 @@ export function seekTo(s: KodiSettings, seconds: number) {
 
 export type NowPlaying = {
   title: string;
+  file: string;
   time: number;
   total: number; // 0 for live streams
   paused: boolean;
@@ -248,6 +249,7 @@ export async function nowPlaying(s: KodiSettings): Promise<NowPlaying> {
   const it = item?.item || {};
   return {
     title: it.title || it.label || it.file || '',
+    file: it.file || '',
     time: secs(props?.time),
     total: secs(props?.totaltime),
     paused: props?.speed === 0,

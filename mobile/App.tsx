@@ -8,7 +8,8 @@ import { saveVisit } from './src/history';
 import { HistoryTab } from './src/ui/HistoryTab';
 import { parseFound } from './src/finder/finds';
 import { playFound } from './src/finder/play';
-import { KodiSettings, KodiStatus, blockedLink, kodiStatus, onLangApplied, openVideo, pageUrl, resetKodiState, resolveLink } from './src/kodi';
+import { showKodiCard } from './modules/kodi-card';
+import { KodiSettings, KodiStatus, authHeaders, baseUrl, blockedLink, kodiStatus, onLangApplied, openVideo, pageUrl, resetKodiState, resolveLink } from './src/kodi';
 import { SavedKodi, kodiName } from './src/lists';
 import { langNote } from './src/langNote';
 import { useSettings } from './src/settings';
@@ -69,6 +70,12 @@ export default function App() {
       if (gen !== kodiGen.current) return;
       setStatus(next);
       setOnline(true);
+      // Android: the lock-screen card follows Kodi by itself from here.
+      if (next.playing) {
+        showKodiCard(baseUrl(settings), authHeaders(settings).Authorization ?? '', next.playing.file, {
+          back: t('back30'), play: t('play'), pause: t('pause'), fwd: t('fwd30'),
+        });
+      }
       fails.current = 0;
     } catch (e: any) {
       if (gen !== kodiGen.current) return;
