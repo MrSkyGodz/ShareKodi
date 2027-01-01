@@ -12,6 +12,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadata
 import android.media.session.MediaSession
+import android.media.VolumeProvider
 import android.media.session.PlaybackState
 import android.os.Build
 import android.os.IBinder
@@ -61,6 +62,16 @@ class KodiCardService : Service() {
   private var art: Bitmap? = null
   private var playing = false
   private var misses = 0
+  // Playback on another device: Android then sends headset, watch and volume keys here, and names no phone output.
+  private val volume = object : VolumeProvider(VOLUME_CONTROL_ABSOLUTE, 100, 0) {
+    override fun onSetVolumeTo(v: Int) = setVolume(v.coerceIn(0, 100))
+    override fun onAdjustVolume(direction: Int) { if (direction != 0) setVolume((currentVolume + direction * 5).coerceIn(0, 100)) }
+  }
+
+  private fun setVolume(v: Int) {
+    volume.currentVolume = v
+    worker.execute { try { rpc("Application.SetVolume", JSONObject().put("volume", v)) } catch (_: Exception) {} }
+  }
 
   override fun onBind(intent: Intent?): IBinder? = null
 
@@ -89,6 +100,7 @@ class KodiCardService : Service() {
         command("Player.Seek", JSONObject().put("value", JSONObject().put("time", time)))
       }
     })
+    session.setPlaybackToRemote(volume)
     session.isActive = true
     worker.scheduleWithFixedDelay({ poll() }, 0, POLL_MS, TimeUnit.MILLISECONDS)
   }
@@ -150,11 +162,13 @@ class KodiCardService : Service() {
       title = name
       session.setMetadata(MediaMetadata.Builder()
         .putString(MediaMetadata.METADATA_KEY_TITLE, title)
-        .putString(MediaMetadata.METADATA_KEY_ARTIST, "Kodi")
+        .putString(MediaMetadata.METADATA_KEY_ARTIST, labels["where"] ?: "Kodi")
         .putLong(MediaMetadata.METADATA_KEY_DURATION, total)
         .putBitmap(MediaMetadata.METADATA_KEY_ART, art)
         .build())
       playing = props.optInt("speed") != 0
+      (rpc("Application.GetProperties", JSONObject().put("properties", JSONArray(listOf("volume")))) as? JSONObject)
+        ?.optInt("volume", -1)?.takeIf { it >= 0 }?.let { volume.currentVolume = it }
       session.setPlaybackState(PlaybackState.Builder()
         .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or
           PlaybackState.ACTION_SEEK_TO or PlaybackState.ACTION_REWIND or PlaybackState.ACTION_FAST_FORWARD or PlaybackState.ACTION_STOP)
@@ -215,7 +229,7 @@ class KodiCardService : Service() {
       ?.let { PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE) }
     return b.setSmallIcon(android.R.drawable.ic_media_play)
       .setContentTitle(title.ifEmpty { "Kodi" })
-      .setContentText("Kodi")
+      .setContentText(labels["where"] ?: "Kodi")
       .setLargeIcon(art)
       .setContentIntent(launch)
       .setDeleteIntent(intent("dismiss"))

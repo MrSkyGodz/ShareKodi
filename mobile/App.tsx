@@ -73,7 +73,7 @@ export default function App() {
       // Android: the lock-screen card follows Kodi by itself from here.
       if (next.playing) {
         showKodiCard(baseUrl(settings), authHeaders(settings).Authorization ?? '', next.playing.file, {
-          back: t('back30'), play: t('play'), pause: t('pause'), fwd: t('fwd30'),
+          back: t('back30'), play: t('play'), pause: t('pause'), fwd: t('fwd30'), where: t('card_on_kodi'),
         });
       }
       fails.current = 0;
