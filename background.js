@@ -127,7 +127,8 @@ function rangeReader(url, referer, page) {
     const timer = setTimeout(() => ctrl.abort(), 8000);
     try {
       const res = await fetch(target, { headers: { Range: `bytes=${start}-${end}` }, signal: ctrl.signal, credentials: 'omit' });
-      if (!sizeReadable(res)) { ctrl.abort(); return null; }
+      // a redirect may have ended on a LAN host: its answer is not read
+      if (!sizeReadable(res) || !mayRead(res.url, page)) { ctrl.abort(); return null; }
       return new Uint8Array(await res.arrayBuffer());
     } catch { return null; } finally { clearTimeout(timer); }
   };
@@ -142,7 +143,9 @@ function realKind(url, referer, kind, page) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 3000);
     try {
-      return await streamHead(await fetch(url, { headers: { Range: `bytes=0-${n - 1}` }, signal: ctrl.signal, credentials: 'omit' }), n);
+      const res = await fetch(url, { headers: { Range: `bytes=0-${n - 1}` }, signal: ctrl.signal, credentials: 'omit' });
+      if (!mayRead(res.url, page)) { ctrl.abort(); return null; } // a redirect to a LAN host
+      return await streamHead(res, n);
     } catch { return null; } finally { clearTimeout(timer); }
   };
   // Its own rule: a play does not wait behind the page's size reads.
