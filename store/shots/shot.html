@@ -36,10 +36,12 @@
 <script>
 const q = new URLSearchParams(location.search);
 const T = {
-  remote: { tr: ['Kodi kumandası tarayıcında', 'Oynat, sar, altyazı ve ses dilini seç, Kodi\'ye yazı gönder. Televizyon kumandasına uzanmana gerek yok.'],
-            en: ['A Kodi remote in your browser', 'Play, seek, pick subtitles and audio, type into Kodi. No need to reach for the TV remote.'] },
-  videos: { tr: ['Sayfadaki videoyu Kodi\'de aç', 'Gömülü oynatıcılardaki videoları da bulur. Bir tıkla televizyonda oynar, altyazısıyla birlikte.'],
-            en: ['Play the page\'s video on Kodi', 'Finds videos in embedded players too. One click plays it on your TV, subtitles included.'] },
+  playing: { tr: ['Ne oynuyorsa tek ekranda', 'Filmin resmi, süre, −10 / +30 atlama, altyazı ve ses dili. Sıradaki bölümler hemen altında.'],
+             en: ['What\'s playing, on one screen', 'The film\'s picture, time, −10 / +30 skips, subtitles and audio. The next episodes right below.'] },
+  remote: { tr: ['Kodi kumandası tarayıcında', 'Menülerde gez, Kodi\'ye yazı gönder, sesi ayarla. Birden fazla Kodi arasında tek tıkla geç.'],
+            en: ['A Kodi remote in your browser', 'Move through menus, type into Kodi, set the volume. Switch between your Kodis in one click.'] },
+  videos: { tr: ['Sayfadaki videoyu Kodi\'de aç', 'Gömülü oynatıcılardaki videoları da bulur, çözünürlüğünü gösterir. Hemen oynat ya da sıraya ekle.'],
+            en: ['Play the page\'s video on Kodi', 'Finds videos in embedded players too and shows their resolution. Play now or add to the queue.'] },
   helper: { tr: ['Altyazılar için sihirbaz', 'Ayarlardaki sihirbaz ShareKodi Helper\'ı adım adım kurdurur ve her adımı kendisi kontrol eder.'],
             en: ['A guide for subtitles', 'The guide in settings installs the ShareKodi Helper step by step and checks each step for you.'] },
   plain: { tr: ['Kodi\'ye hiçbir şey kurmadan çalışır', 'Kodi\'de yalnızca uzaktan kontrolü açman yeter. Yardımcı eklenti isteğe bağlı.'],
@@ -69,11 +71,11 @@ const G = {
 };
 const P = {
   tr: { a: ['Kurulumsuz', 'Kodi\'de hiçbir şey kurmadan'], b: ['Yardımcı ile', 'ShareKodi Helper, isteğe bağlı'],
-        al: ['Videoyu Kodi\'ye gönderme', 'Gömülü oynatıcılardaki videolar', 'Kumanda, altyazı ve ses dili seçimi', 'Klavye kısayolları'],
-        bl: ['Sayfadaki altyazılar videoyla gider', 'Yalnızca tarayıcı belleğindeki listeler', 'Sesi ayrı gelen akışlar'] },
+        al: ['Videoyu Kodi\'ye gönderme', 'Gömülü oynatıcılardaki videolar', 'Kumanda, hız, altyazı ve ses dili', 'Klavye kısayolları'],
+        bl: ['Sayfadaki altyazılar videoyla gider', 'Sıradakiler ve kaldığın yerden devam', 'Sayfa başlığı ve resmi Kodi\'de', 'Sekmeyi TV\'de gösterme'] },
   en: { a: ['No install', 'Nothing to install on Kodi'], b: ['With the helper', 'ShareKodi Helper, optional'],
-        al: ['Send videos to Kodi', 'Videos in embedded players', 'Remote, subtitle and audio picker', 'Keyboard shortcuts'],
-        bl: ['Page subtitles go with the video', 'Playlists that exist only in the browser', 'Streams with separate audio'] }
+        al: ['Send videos to Kodi', 'Videos in embedded players', 'Remote, speed, subtitles and audio', 'Keyboard shortcuts'],
+        bl: ['Page subtitles go with the video', 'Up next and resume where you left off', 'The page\'s title and picture on Kodi', 'Show a tab on the TV'] }
 };
 if (kind === 'plain') {
   const L = P[lang];
@@ -85,13 +87,23 @@ if (kind === 'plain') {
   box.innerHTML = G[lang].map((g, i) => `<div class="step"><div class="num">${i + 1}</div><div><b>${g[0]}</b><span>${g[1]}</span></div></div>`).join('');
 } else if (kind === 'helper') {
   box.classList.add('tall');
-  f.src = '/options.html?helper=missing&step=2&lang=' + lang;
+  f.src = '/extension/options.html?helper=missing&step=2&lang=' + lang;
   f.onload = () => setTimeout(() => {
     const d = f.contentDocument; d.documentElement.style.scrollBehavior = 'auto';
     const sec = d.getElementById('hHelper').closest('section');
     d.scrollingElement.scrollTop = sec.getBoundingClientRect().top + d.scrollingElement.scrollTop - 24;
   }, 1500);
-} else if (kind === 'settings') { box.classList.add('wide'); box.style.setProperty('--h', '860px'); f.src = '/options.html?step=2&lang=' + lang; }
-else { box.style.setProperty('--h', kind === 'remote' ? '573px' : '540px'); f.src = '/popup.html?tab=' + (kind === 'remote' ? 'remote' : 'videos') + '&lang=' + lang; }
+} else if (kind === 'settings') { box.classList.add('wide'); box.style.setProperty('--h', '860px'); f.src = '/extension/options.html?step=2&lang=' + lang; }
+else {
+  // the real popup, with mock.js standing in for the extension's background
+  f.onload = () => setTimeout(() => {
+    const d = f.contentDocument;
+    f.contentWindow.showTab(kind === 'playing' ? 'now' : kind);
+    setTimeout(() => box.style.setProperty('--h', Math.min(d.body.scrollHeight, 600) + 'px'), 900);
+  }, 1200);
+  fetch('/extension/popup.html').then(r => r.text()).then(html => {
+    f.srcdoc = html.replace('<head>', `<head><base href="/extension/"><script>window.MOCK = { lang: '${lang}' }<\/script><script src="/store/shots/mock.js"><\/script>`);
+  });
+}
 </script>
 </body></html>
