@@ -82,9 +82,12 @@ export const Setup: React.FC<{ lang: Lang }> = ({ lang }) => {
   const away = kf(frame, [[52, 0], [74, 1]]);
 
   const fw = 1240;
-  const fh = (fw * sizes[`${lang}-finder`].h) / sizes[`${lang}-finder`].w;
+  const finder = sizes[`${lang}-finder`] as { w: number; h: number; pick: { x: number; y: number; w: number; h: number } };
+  const fh = (fw * finder.h) / finder.w;
+  const pickX = (1920 - fw) / 2 + ((finder.pick.x + finder.pick.w / 2) * fw) / finder.w;
+  const pickY = 270 + ((finder.pick.y + finder.pick.h * 0.6) * fw) / finder.w;
   const step = frame < 84 ? 1 : frame < 104 ? 2 : frame < 124 ? 3 : 4;
-  const ww = 830;
+  const ww = 780; // the tallest step still fits under the caption
   const stepH = (n: number) => (ww * sizes[`${lang}-wizard-${n}`].h) / sizes[`${lang}-wizard-${n}`].w;
   const wh = kf(frame, [[84, stepH(1)], [90, stepH(2)], [104, stepH(2)], [110, stepH(3)], [124, stepH(3)], [130, stepH(4)]], easeOut);
 
@@ -106,8 +109,8 @@ export const Setup: React.FC<{ lang: Lang }> = ({ lang }) => {
       </div>
       {frame >= 12 && frame < 52 ? (
         <Cursor
-          x={kf(frame, [[14, 1700], [36, 1466]])}
-          y={kf(frame, [[14, 1010], [36, 728]])}
+          x={kf(frame, [[14, 1700], [36, pickX]])}
+          y={kf(frame, [[14, 1010], [36, pickY]])}
           clicks={[41]}
         />
       ) : null}

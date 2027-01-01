@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<!-- The promo video's UI frames: the real popup / options page with mock.js, in one state.
+     promo/capture.mjs opens ?kind=<state>&lang=<tr|en> headless, reads #out, then screenshots. -->
+<html><head><meta charset="utf-8"><style>
+html, body { margin: 0; background: #131416; overflow: hidden; }
+iframe { position: fixed; inset: 0; width: 100vw; height: 100vh; border: 0; }
+#out { display: none; }
+</style></head><body>
+<iframe id="f"></iframe><pre id="out"></pre>
+<script>
+const q = new URLSearchParams(location.search), kind = q.get('kind'), lang = q.get('lang') || 'tr';
+const f = document.getElementById('f'), sleep = ms => new Promise(r => setTimeout(r, ms));
+const other = lang === 'tr' ? 1 : 0; // the subtitle the video switches to: TR -> English, EN -> Turkish
+const popup = !/^(finder|wizard)/.test(kind);
+const mock = {
+  lang, paused: kind === 'remote-paused', noHelper: kind.startsWith('wizard'),
+  sub: kind === 'sub-picked' ? other : 1 - other
+};
+const rect = (d, el) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; };
+
+async function setup(d, w) {
+  if (popup) {
+    w.showTab(kind.startsWith('videos') ? 'videos' : 'now');
+    await sleep(900);
+    if (kind === 'videos-sent') { d.querySelector('#list button.primary').click(); await sleep(600); w.eval('clearTimeout(statusTimer)'); } // keep the message up
+    if (kind === 'sub-menu') { d.getElementById('subBtn').click(); await sleep(400); }
+    const out = { w: 400, h: Math.min(d.body.scrollHeight, 600) };
+    if (kind === 'videos') Object.assign(out, { tabRemote: rect(d, d.getElementById('tabNow')), send: rect(d, d.querySelector('#list button.primary')) });
+    if (kind === 'remote') Object.assign(out, { play: rect(d, d.querySelector('[data-act="playpause"]')), sub: rect(d, d.getElementById('subBtn')) });
+    if (kind === 'sub-menu') out.pick = rect(d, d.querySelectorAll('#trackMenu .track-opt')[other + 1]); // after "Off"
+    return out;
+  }
+  // options page: keep only the scan box or the wizard, 552 px wide
+  let el;
+  if (kind === 'finder') {
+    w.showFound([{ host: '192.168.1.20', port: 8080, open: false }, { host: '192.168.1.21', port: 8080, open: false }]);
+    d.getElementById('subnet').value = '192.168.1';
+    d.getElementById('scanStatus').textContent = w.t('opt_scan_found', { n: 2 });
+    el = d.querySelector('.finder');
+  } else {
+    w.stopWizard();
+    const n = Number(kind.slice(-1)), ids = ['wizUnknown', 'wizSource', 'wizRepo', 'wizHelper'];
+    ids.forEach((id, i) => { d.getElementById(id).dataset.state = i + 1 < n ? 'done' : i + 1 === n ? 'current' : 'todo'; });
+    d.getElementById('repoUrl').textContent = 'https://mrskygodz.github.io/ShareKodi/';
+    el = d.getElementById('wizard');
+    el.hidden = false;
+    el.querySelectorAll('.wiz-intro, .wiz-manual').forEach(x => x.remove()); // the steps are the story
+  }
+  const page = d.querySelector('main.page'), controls = el.closest('.controls');
+  controls.replaceChildren(el);
+  page.replaceChildren(el.closest('section'));
+  el.closest('section').replaceChildren(controls);
+  Object.assign(page.style, { padding: '16px', maxWidth: 'none', margin: 0 });
+  Object.assign(controls.style, { width: '520px' });
+  await sleep(300);
+  const out = { w: 552, h: Math.ceil(d.body.scrollHeight) };
+  if (kind === 'finder') out.pick = rect(d, d.querySelector('#found button'));
+  return out;
+}
+
+f.onload = async () => {
+  await sleep(1400);
+  try { document.getElementById('out').textContent = JSON.stringify(await setup(f.contentDocument, f.contentWindow)); }
+  catch (e) { document.getElementById('out').textContent = 'ERROR ' + e.message; }
+};
+fetch('/extension/' + (popup ? 'popup.html' : 'options.html')).then(r => r.text()).then(html => {
+  f.srcdoc = html.replace('<head>', `<head><base href="/extension/"><style>*{transition:none!important}</style><script>window.MOCK = ${JSON.stringify(mock)}<\/script><script src="/store/shots/mock.js"><\/script>`);
+});
+</script></body></html>

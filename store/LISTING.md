@@ -7,6 +7,7 @@ Upload: `dist/sharekodi-extension-1.4.0.zip` (build with `python tools/build_ext
 - **Category:** Tools (Araçlar)
 - **Language:** English as default; add Turkish as a second language.
 - **Screenshots (1280×800), in this order:** `playing`, `videos`, `remote`, `plain` (what works without the helper and what it adds), `guide` (three steps). Files: `store/shots/en-<name>.png` for English, `store/shots/tr-<name>.png` for Turkish. To remake them: serve the repo root (`python -m http.server`) and open `store/shots/shot.html?kind=<name>&lang=<en|tr>` at 1280×800; the popup shots use the real popup with example data from `store/shots/mock.js`.
+- **Promo video (YouTube link in the store):** `store/video/sharekodi-promo-en.mp4` / `-tr.mp4`, 30 s, 1080p, made with Remotion in `store/promo`. To remake it after a UI change: serve the repo root on port 8769, run `node capture.mjs` in `store/promo` (it redraws the popup and setup frames from the real pages with `store/shots/mock.js`), then `npx remotion render PromoEN ../video/sharekodi-promo-en.mp4` (and `PromoTR`).
 - **Small promo tile (440×280):** `store/shots/en-tile-440x280.png` (Turkish: `tr-tile-440x280.png`). This is the picture shown in store search results.
 - **Homepage URL:** https://github.com/MrSkyGodz/ShareKodi
 - **Support URL:** https://github.com/MrSkyGodz/ShareKodi/issues

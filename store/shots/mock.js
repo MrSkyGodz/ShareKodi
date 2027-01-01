@@ -1,7 +1,8 @@
 // Example data for store screenshots: stands in for the extension's background in the popup.
-// shot.html loads the real popup with this script first; window.MOCK = { lang }.
+// shot.html and promo.html load the real page with this script first;
+// window.MOCK = { lang, paused, sub (subtitle index), noHelper }.
 (() => {
-  const tr = (window.MOCK || {}).lang !== 'en';
+  const M = window.MOCK || {}, tr = M.lang !== 'en';
   const film = tr ? 'Gece Yolculuğu' : 'Night Voyage';
   const poster = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 300">
     <defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b1d3a"/><stop offset=".6" stop-color="#3a2a5c"/><stop offset="1" stop-color="#e0805a"/></linearGradient></defs>
@@ -16,8 +17,8 @@
     'Application.GetProperties': { volume: 64, muted: false },
     'Player.GetItem': { item: { title: ep(1), file: 'plugin://plugin.video.sharekodi/?id=1', thumbnail: 'image://poster/' } },
     'Player.GetProperties': {
-      time: { hours: 0, minutes: 42, seconds: 10 }, totaltime: { hours: 1, minutes: 48, seconds: 32 }, percentage: 38.8, speed: 1,
-      subtitleenabled: true, currentsubtitle: { index: 0, language: 'tur', name: '' },
+      time: { hours: 0, minutes: 42, seconds: 10 }, totaltime: { hours: 1, minutes: 48, seconds: 32 }, percentage: 38.8, speed: M.paused ? 0 : 1,
+      subtitleenabled: true, currentsubtitle: [{ index: 0, language: 'tur', name: '' }, { index: 1, language: 'eng', name: '' }][M.sub || 0],
       subtitles: [{ index: 0, language: 'tur', name: '' }, { index: 1, language: 'eng', name: '' }],
       currentaudiostream: { index: 0, language: 'eng', name: '' },
       audiostreams: [{ index: 0, language: 'eng', name: '' }, { index: 1, language: 'tur', name: '' }]
@@ -35,7 +36,7 @@
     list: () => found,
     upNext: () => [2, 3, 4].map((n, i) => ({ position: i + 1, label: ep(n) })),
     kodiList: () => ({ list: [{ id: 1, host: '192.168.1.20', name: 'Salon' }, { id: 2, host: '192.168.1.21', name: tr ? 'Yatak odası' : 'Bedroom' }], id: 1 }),
-    helper: () => ({ installed: true, enabled: true, version: '1.5.3' }),
+    helper: () => (M.noHelper ? { installed: false, enabled: false } : { installed: true, enabled: true, version: '1.5.3' }),
     sleepState: () => null,
     liveState: () => ({ state: 'off' }),
     history: () => ({ items: [] })
@@ -44,8 +45,9 @@
     runtime: { sendMessage: async m => ({ ok: true, result: answers[m.type] ? answers[m.type](m) : null }), getURL: x => x, openOptionsPage() {} },
     storage: {
       local: { get: async d => d, set: async () => {} },
-      sync: { get: async d => ({ ...(typeof d === 'object' ? d : {}), uiLang: tr ? 'tr' : 'en' }) },
-      session: { onChanged: { addListener() {} } }
+      sync: { get: async d => ({ ...(typeof d === 'object' ? d : {}), uiLang: tr ? 'tr' : 'en' }), set: async () => {} },
+      session: { onChanged: { addListener() {} } },
+      onChanged: { addListener() {} }
     },
     tabs: { query: async () => [{ id: 1, url: 'https://example.com/watch/night-voyage' }], create() {} },
     i18n: { getUILanguage: () => (tr ? 'tr' : 'en') },

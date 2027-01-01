@@ -374,8 +374,7 @@ const Popup: React.FC<{ lang: Lang }> = ({ lang }) => {
   const tab = centre(g("videos").tabRemote as R);
   const play = centre(g("remote").play as R);
   const sub = centre(g("remote").sub as R);
-  const opts = g("sub-menu").opts as R[];
-  const optR = opts[lang === "tr" ? 1 : 2];
+  const optR = g("sub-menu").pick as R;
   const opt = toScreen(optR.x + 90, optR.y + optR.h * 0.6);
 
   const path: [number, [number, number]][] = [
