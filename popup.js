@@ -26,16 +26,15 @@ async function rpc(method, params) {
 
 let pollTimer = null;
 
-const TABS = { videos: ['tabVideos', 'paneVideos'], remote: ['tabRemote', 'paneRemote'], history: ['tabHistory', 'paneHistory'] };
+const TABS = { videos: ['tabVideos', 'paneVideos'], now: ['tabNow', 'paneNow'], remote: ['tabRemote', 'paneRemote'], history: ['tabHistory', 'paneHistory'] };
 
 function showTab(name) {
   if (!TABS[name]) name = 'videos';
-  const remote = name === 'remote';
+  const remote = name === 'remote' || name === 'now';
   for (const [key, [tab, pane]] of Object.entries(TABS)) {
     $(tab).setAttribute('aria-selected', String(key === name));
     $(pane).hidden = key !== name;
   }
-  chrome.storage.local.set({ popupTab: name });
   if (name === 'history') loadHistory();
   clearInterval(pollTimer);
   if (remote) {
@@ -450,8 +449,9 @@ function renderIdle(offline) {
   upNextKey = '';
   props = null;
   nowFile = '';
-  $('paneRemote').classList.add('idle');
-  $('nowTitle').textContent = t(offline ? 'now_offline' : 'now_idle');
+  document.body.classList.add('idle');
+  $('nowTitle').textContent = $('miniTitle').textContent = t(offline ? 'now_offline' : 'now_idle');
+  $('nowArt').hidden = true;
   $('nowTitle').title = offline || '';
   $('seekTip').hidden = true;
   $('bar').setAttribute('aria-valuenow', '0');
@@ -472,6 +472,21 @@ function renderVolume(app) {
   }
   $('vol').classList.toggle('muted', !!app.muted);
   document.querySelector('[data-act="mute"]').setAttribute('aria-pressed', String(!!app.muted));
+}
+
+// The web picture behind Kodi's image:// wrapper. Kodi's own /image/ path needs the password, which an <img> can't send.
+function webArt(item) {
+  const a = item.art || {};
+  const src = a.poster || a.thumb || a.fanart || item.thumbnail || '';
+  const inner = safeDecode(src.replace(/^image:\/\//, '').replace(/\/$/, ''));
+  return /^https?:\/\//i.test(inner) ? inner : '';
+}
+
+let badArt = '';
+function showArt(url) {
+  const img = $('nowArt');
+  if (url && img.dataset.want !== url) { img.dataset.want = url; img.src = url; }
+  img.hidden = !url || url === badArt;
 }
 
 function safeDecode(s) {
@@ -497,7 +512,7 @@ async function refreshNow() {
     if (!p) { renderIdle(); return; }
     player = p.playerid;
     const [it, pr] = await Promise.all([
-      rpc('Player.GetItem', { playerid: player, properties: ['title', 'file', 'showtitle'] }),
+      rpc('Player.GetItem', { playerid: player, properties: ['title', 'file', 'showtitle', 'art', 'thumbnail'] }),
       rpc('Player.GetProperties', {
         playerid: player,
         properties: ['time', 'totaltime', 'percentage', 'speed', 'subtitleenabled', 'currentsubtitle', 'subtitles', 'currentaudiostream', 'audiostreams']
@@ -506,15 +521,16 @@ async function refreshNow() {
     props = pr;
     const item = it?.item || {};
     nowFile = (item.file || '').split('|')[0];
-    $('paneRemote').classList.remove('idle');
+    document.body.classList.remove('idle');
+    showArt(webArt(item));
     $('nowTitle').textContent = item.title || item.label || safeDecode(nowFile.split(/[/?#]/).filter(Boolean).pop() || '') || 'Kodi';
-    $('nowTitle').title = $('nowTitle').textContent;
+    $('nowTitle').title = $('miniTitle').textContent = $('nowTitle').textContent;
     $('copyNow').hidden = !/^https?:/i.test(nowFile);
     $('barFill').style.width = (pr.percentage || 0) + '%';
     $('bar').setAttribute('aria-valuenow', String(Math.round(pr.percentage || 0)));
     $('tNow').textContent = clock(pr.time);
     $('tTotal').textContent = clock(pr.totaltime);
-    $('ppIcon').innerHTML = pr.speed === 0
+    $('ppIcon').innerHTML = $('miniPP').innerHTML = pr.speed === 0
       ? '<path d="M7 5v14l11-7z"/>'
       : '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>';
     const sub = pr.currentsubtitle;
@@ -884,7 +900,7 @@ function wireRemote() {
     e.preventDefault();
     // The Videos tab doesn't poll Kodi: read what is playing before acting on it.
     run(async () => {
-      if ($('paneRemote').hidden) await refreshNow();
+      if ($('paneRemote').hidden && $('paneNow').hidden) await refreshNow();
       await fn();
     });
   });
@@ -911,17 +927,15 @@ async function init() {
 
   $('options').onclick = () => chrome.runtime.openOptionsPage();
   $('tabVideos').onclick = () => showTab('videos');
+  $('tabNow').onclick = () => showTab('now');
   $('tabRemote').onclick = () => showTab('remote');
+  $('nowArt').onerror = () => { badArt = $('nowArt').dataset.want; $('nowArt').hidden = true; };
   $('tabHistory').onclick = () => showTab('history');
   $('histSearch').oninput = renderHistory;
   wireLive();
   wireRemote();
 
-  const [saved, timer, { popupTab }] = await Promise.all([
-    msg({ type: 'kodiList' }),
-    msg({ type: 'sleepState' }),
-    chrome.storage.local.get({ popupTab: 'videos' })
-  ]);
+  const [saved, timer] = await Promise.all([msg({ type: 'kodiList' }), msg({ type: 'sleepState' })]);
   if (saved.ok) kodis = saved.result;
   if (timer.ok) sleep = timer.result;
   renderSleep();
@@ -932,11 +946,16 @@ async function init() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (tab) currentTabId = tab.id;
 
-  showTab(popupTab);
   if (tab) {
-    loadVideos(tab);
+    await loadVideos(tab);
     // New finds and sizes read later reach the open popup too.
     chrome.storage.session.onChanged.addListener(c => { if (c.media) loadVideos(tab); });
+  }
+  // Open on what matters now: this page's videos, else what Kodi is playing.
+  showTab('videos');
+  const pageVideos = found.some(m => m.kind !== 'Altyazı') || !$('sendPage').hidden;
+  if (host && !pageVideos) {
+    rpc('Player.GetActivePlayers').then(p => { if (p?.length && !$('paneVideos').hidden) showTab('now'); }, () => {});
   }
   if (await loadConnection(host)) showHelperBanner();
 }

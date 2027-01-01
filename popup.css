@@ -68,7 +68,7 @@ button:disabled { opacity: .45; cursor: default; }
 .dot.off { background: var(--bad); }
 
 .tabs { display: flex; gap: 2px; }
-.tabs button { padding: 6px 12px; border-radius: 8px; color: var(--muted); font-weight: 600; }
+.tabs button { padding: 6px 8px; border-radius: 8px; color: var(--muted); font-weight: 600; }
 .tabs button:hover { color: var(--ink); }
 .tabs button[aria-selected="true"] { background: var(--key-hi); color: var(--ink); }
 
@@ -178,7 +178,14 @@ button:disabled { opacity: .45; cursor: default; }
   font-size: 14px;
   font-weight: 600;
 }
-.idle .now-title { color: var(--muted); font-weight: 400; }
+.idle :is(.now-title, .mini-title) { color: var(--muted); font-weight: 400; }
+.now:has(.now-art:not([hidden])) { display: grid; grid-template-columns: 64px minmax(0, 1fr); column-gap: 12px; }
+.now-art { grid-row: span 3; width: 64px; height: 92px; object-fit: cover; border-radius: 8px; background: var(--key); }
+.mini { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; border: 1px solid var(--line); border-radius: 12px; }
+.mini-title { flex: 1; min-width: 0; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; }
+.mini .key { flex: none; width: 40px; height: 40px; }
+.mini .main-key { background: var(--led); color: var(--led-ink); }
+.mini .main-key:hover { background: var(--led-hi); }
 
 /* 20px tall to click, 6px to look at */
 .bar { position: relative; display: flex; align-items: center; height: 20px; border-radius: 4px; cursor: pointer; }
