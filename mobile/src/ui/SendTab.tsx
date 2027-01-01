@@ -7,6 +7,7 @@ import { c } from '../theme';
 import { Button, Card, Label, NONE, Note, NoteText, ui } from './common';
 import { tick } from './feedback';
 import { Key } from './Key';
+import { t } from '../i18n';
 
 type Props = {
   link: string;
@@ -33,16 +34,16 @@ export function SendTab({ link, setLink, note, onSend, onOpenPage }: Props) {
   // the address in the box, or else the page last open in the browser
   const addFavorite = () => {
     const url = link.trim() ? pageUrl(link) : lastBrowsed();
-    if (!url) return setFavNote({ kind: 'err', text: 'Önce kutuya http:// ya da https:// ile başlayan bir adres yazın.' });
+    if (!url) return setFavNote({ kind: 'err', text: t('fav_need_url') });
     saveFavorite(url);
-    setFavNote({ kind: 'ok', text: `${names(url).name} favorilere eklendi.` });
+    setFavNote({ kind: 'ok', text: t('fav_saved', { name: names(url).name }) });
   };
   const askRemove = (url: string) => {
     tick();
-    Alert.alert('Favoriden çıkar', `${url} silinsin mi?`, [
-      { text: 'İptal', style: 'cancel' },
+    Alert.alert(t('fav_remove'), t('fav_remove_confirm', { url }), [
+      { text: t('cancel'), style: 'cancel' },
       {
-        text: 'Sil',
+        text: t('remove'),
         style: 'destructive',
         onPress: () => {
           setFavNote(NONE);
@@ -63,28 +64,28 @@ export function SendTab({ link, setLink, note, onSend, onOpenPage }: Props) {
   return (
     <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
       <Card>
-        <Label>{"Kodi'ye gönder"}</Label>
+        <Label>{t('send_to_kodi')}</Label>
         <View style={ui.row}>
           <TextInput
             style={[ui.input, { flex: 1 }]}
             value={link}
             onChangeText={setLink}
-            placeholder="Video ya da sayfa bağlantısı"
+            placeholder={t('link_ph')}
             placeholderTextColor={c.muted}
             autoCapitalize="none"
             autoCorrect={false}
             keyboardType="url"
             returnKeyType="go"
             onSubmitEditing={send}
-            accessibilityLabel="Bağlantı"
+            accessibilityLabel={t('link_label')}
           />
-          <Key icon="clipboard-outline" label="Panodan yapıştır" size={48} onPress={paste} />
+          <Key icon="clipboard-outline" label={t('paste')} size={48} onPress={paste} />
         </View>
-        <Button title="Kodi'de oynat" primary onPress={send} />
+        <Button title={t('play_on_kodi')} primary onPress={send} />
         <NoteText note={note} />
       </Card>
       <Card gap={8}>
-        <Label>Favori siteler</Label>
+        <Label>{t('fav_title')}</Label>
         {favorites.map(url => {
           const { name, path } = names(url);
           return (
@@ -97,9 +98,9 @@ export function SendTab({ link, setLink, note, onSend, onOpenPage }: Props) {
               }}
               onLongPress={() => askRemove(url)}
               accessibilityRole="button"
-              accessibilityLabel={`${name} ${path} sitesini aç`}
-              accessibilityHint="Silmek için basılı tutun"
-              accessibilityActions={[{ name: 'delete', label: 'Favoriden çıkar' }]}
+              accessibilityLabel={t('fav_open', { name, path })}
+              accessibilityHint={t('fav_hold_hint')}
+              accessibilityActions={[{ name: 'delete', label: t('fav_remove') }]}
               onAccessibilityAction={() => askRemove(url)}
               style={({ pressed }) => [styles.favorite, pressed && { backgroundColor: c.keyHi }]}
             >
@@ -115,18 +116,16 @@ export function SendTab({ link, setLink, note, onSend, onOpenPage }: Props) {
           );
         })}
         <Text style={ui.help}>
-          {favorites.length ? 'Açmak için dokun, silmek için basılı tut.' : 'Tarayıcıdaki yıldızla ya da aşağıdaki düğmeyle site ekleyin.'}
+          {t(favorites.length ? 'fav_help' : 'fav_empty')}
         </Text>
-        <Button title="Favorilere ekle" onPress={addFavorite} />
+        <Button title={t('fav_add')} onPress={addFavorite} />
         <NoteText note={favNote} />
       </Card>
       <View style={{ paddingHorizontal: 4 }}>
         <NoteText
           note={{
             kind: 'idle',
-            text:
-              'Başka bir uygulamada (YouTube, Chrome…) Paylaş → ShareKodi seçersen bağlantı doğrudan Kodi\'ye gider. ' +
-              'YouTube ve doğrudan video bağlantıları hemen gider; başka sayfalarda video önce arka planda aranır, bulunamazsa sayfa açılır.',
+            text: t('share_help'),
           }}
         />
       </View>

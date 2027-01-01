@@ -6,6 +6,7 @@ import { KodiError, KodiSettings, kodiEnv, openVideo } from '../kodi';
 import * as core from '../kodicore';
 import { Found, describe, quality, realKind } from './finds';
 import { uniqueSubtitles } from './findsCore';
+import { t } from '../i18n';
 
 // How a queued item is listed: the page title and, as one page gives several, its size.
 const queueLabel = (f: Found, title: string) => (title ? [title, quality(f)].filter(Boolean).join(' · ') : describe(f));
@@ -42,7 +43,7 @@ async function playViaHelper(s: KodiSettings, f: Found, subs: Found[], version: 
     version,
   });
   const file = await core.stage(kodiEnv(s), data, version, () => {
-    throw new KodiError("Bu video büyük; Kodi'deki ShareKodi yardımcısını güncelleyin.");
+    throw new KodiError(t('err_helper_update'));
   });
   await openVideo(s, file, queue, queueLabel(f, title), core.helperAppliesPrefs(version));
 }
@@ -52,7 +53,7 @@ export async function playFound(s: KodiSettings, f: Found, subs: Found[], title 
   const helper = await helperStatus(s);
   if (helper.enabled) return playViaHelper(s, f, subs, helper.version, title, queue);
   if (!/^https?:\/\//i.test(f.url)) {
-    throw new KodiError("Bu video yalnızca bellekte; oynatmak için Ayarlar → Kodi yardımcısı → Kur.");
+    throw new KodiError(t('err_memory_only'));
   }
   const h = headersFor(f);
   const tail = Object.entries(h)

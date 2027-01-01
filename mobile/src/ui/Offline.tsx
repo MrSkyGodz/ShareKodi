@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { c } from '../theme';
 import { Button, Card, ui } from './common';
+import { t } from '../i18n';
 
 type Props = { message: string; onRetry: () => Promise<unknown>; onSettings: () => void };
 
@@ -19,14 +20,14 @@ export function Offline({ message, onRetry, onSettings }: Props) {
       <Card>
         <View style={ui.row}>
           <Ionicons name="cloud-offline-outline" size={26} color={c.bad} />
-          <Text style={styles.title}>{"Kodi'ye bağlanılamıyor"}</Text>
+          <Text style={styles.title}>{t('offline_title')}</Text>
         </View>
         <Text style={ui.note}>{message}</Text>
         <Text style={ui.note}>
-          {'• Kodi açık mı?\n• Telefon ve Kodi aynı Wi-Fi ağında mı?\n• Kodi\'de "HTTP üzerinden uzaktan kontrole izin ver" açık mı?'}
+          {t('offline_checks')}
         </Text>
-        <Button title={trying ? 'Deneniyor…' : 'Tekrar dene'} primary onPress={retry} />
-        <Button title="Ayarları aç" onPress={onSettings} />
+        <Button title={t(trying ? 'retrying' : 'retry')} primary onPress={retry} />
+        <Button title={t('settings_open')} onPress={onSettings} />
       </Card>
     </View>
   );

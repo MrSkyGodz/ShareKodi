@@ -10,15 +10,13 @@ import { tick } from './feedback';
 import { HelperCard } from './HelperCard';
 import { LANG_KEYS, langName } from './lang';
 import { Picker } from './Picker';
+import { t } from '../i18n';
 
 // id '': a Kodi not saved yet
 type Form = { id: string; name: string; host: string; port: string; user: string; pass: string; https?: boolean };
 type TextField = 'name' | 'host' | 'port' | 'user';
 
 const toForm = (k: SavedKodi): Form => ({ id: k.id, name: k.name || '', host: k.host, port: String(k.port), user: k.user, pass: k.pass, https: k.https });
-
-const HTTP_SETTING = '"HTTP üzerinden uzaktan kontrole izin ver"';
-const OTHERS_SETTING = '"Başka sistemlerdeki uygulamaların uzaktan kontrolüne izin ver"';
 
 // Kodi connection, with network discovery like the extension's options page.
 // Picking a found Kodi fills the form; nothing is saved until "Kaydet".
@@ -60,9 +58,9 @@ export function SettingsScreen({
   });
 
   const test = async (f: Form = form) => {
-    setNote({ kind: 'idle', text: 'Deneniyor…' });
+    setNote({ kind: 'idle', text: t('trying') });
     try {
-      setNote({ kind: 'ok', text: `Bağlandı: ${await kodiVersion(parsed(f))}` });
+      setNote({ kind: 'ok', text: t('connected', { name: await kodiVersion(parsed(f)) }) });
     } catch (e: any) {
       setNote({ kind: 'err', text: e.message });
     }
@@ -91,9 +89,7 @@ export function SettingsScreen({
     setStep(
       n
         ? ''
-        : "Kodi bulunamadı. Kodi açık ve bu telefonla aynı ağda mı? Kodi'de Ayarlar → Hizmetler → Kontrol: " +
-            `önce bir şifre belirleyin (kullanıcı adı: kodi), sonra ${HTTP_SETTING} seçeneğini açın. ` +
-            `Kodi ${port} portunda aranır: Kodi'nin web portu farklıysa yukarıya yazıp tekrar ara ya da adresi elle gir.`,
+        : t('scan_none', { port }),
     );
   };
 
@@ -112,23 +108,21 @@ export function SettingsScreen({
     if (f.off) {
       setNote({
         kind: 'err',
-        text:
-          `${f.host} adresinde Kodi var ama HTTP üzerinden uzaktan kontrol kapalı. Kodi'de Ayarlar → Hizmetler → Kontrol: ` +
-          `önce bir şifre belirleyin (kullanıcı adı: kodi), sonra ${HTTP_SETTING} seçeneğini açın ve bağlantıyı test edin.`,
+        text: t('remote_off', { host: f.host }),
       });
     } else if (f.open || next.pass) test(next);
     else {
-      setNote({ kind: 'idle', text: `${f.host} şifre istiyor. Kodi'deki şifreyi gir, sonra Kaydet.` });
+      setNote({ kind: 'idle', text: t('needs_pass_note', { host: f.host }) });
       passRef.current?.focus();
     }
   };
 
   const askRemove = (k: SavedKodi) => {
     tick();
-    Alert.alert("Kodi'yi sil", `${kodiName(k)} kayıtlı Kodi'lerden silinsin mi?`, [
-      { text: 'İptal', style: 'cancel' },
+    Alert.alert(t('kodi_delete_title'), t('kodi_delete_confirm', { name: kodiName(k) }), [
+      { text: t('cancel'), style: 'cancel' },
       {
-        text: 'Sil',
+        text: t('remove'),
         style: 'destructive',
         onPress: () => {
           if (form.id === k.id) setForm({ ...form, id: '' });
@@ -168,7 +162,7 @@ export function SettingsScreen({
     <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
       <Card>
         <View style={ui.row}>
-          <Text style={styles.cardTitle}>{"Ağdaki Kodi'ler"}</Text>
+          <Text style={styles.cardTitle}>{t('scan_title')}</Text>
           {scanning ? <ActivityIndicator color={c.led} /> : null}
         </View>
         {found.map(f => (
@@ -176,37 +170,37 @@ export function SettingsScreen({
             key={f.host}
             onPress={() => pick(f)}
             accessibilityRole="button"
-            accessibilityLabel={f.off ? `${f.host}, uzaktan kontrol kapalı, nasıl açılır` : `${f.host} seç`}
+            accessibilityLabel={f.off ? t('found_off_label', { host: f.host }) : t('select_named', { name: f.host })}
             style={({ pressed }) => [styles.found, pressed && { backgroundColor: c.keyHi }]}
           >
             <Ionicons name="tv-outline" size={22} color={c.ink} />
             <View style={{ flex: 1 }}>
               <Text style={styles.foundHost}>{`${f.host}:${f.port}`}</Text>
               <Text style={[styles.foundState, { color: f.open && !f.off ? c.good : c.led }]}>
-                {f.off ? 'Kodi bulundu, HTTP ile uzaktan kontrol kapalı' : f.open ? 'Şifresiz' : 'Şifre istiyor'}
+                {t(f.off ? 'found_off' : f.open ? 'found_open' : 'found_locked')}
               </Text>
             </View>
-            <Text style={styles.pick}>{f.off ? 'Nasıl açılır' : 'Seç'}</Text>
+            <Text style={styles.pick}>{t(f.off ? 'how_to_enable' : 'select')}</Text>
           </Pressable>
         ))}
         {step ? <Text style={ui.note}>{step}</Text> : null}
         {scanning ? (
           <Button
-            title="Durdur"
+            title={t('stop')}
             onPress={() => {
               stop.current = true;
               setScanning(false);
-              setStep('Durduruldu.');
+              setStep(t('scan_stopped'));
             }}
           />
         ) : (
-          <Button title={found.length ? 'Tekrar ara' : "Ağda Kodi ara"} onPress={search} />
+          <Button title={t(found.length ? 'scan_again' : 'scan_start')} onPress={search} />
         )}
       </Card>
 
       {kodis.length ? (
         <Card gap={8}>
-          <Text style={styles.cardTitle}>{"Kayıtlı Kodi'ler"}</Text>
+          <Text style={styles.cardTitle}>{t('saved_title')}</Text>
           {kodis.map(k => {
             const on = k.id === s.id;
             return (
@@ -219,7 +213,7 @@ export function SettingsScreen({
                   }}
                   accessibilityRole="radio"
                   accessibilityState={{ selected: on }}
-                  accessibilityLabel={`${kodiName(k)} seç`}
+                  accessibilityLabel={t('select_named', { name: kodiName(k) })}
                   style={({ pressed }) => [styles.found, styles.grow, pressed && { backgroundColor: c.keyHi }]}
                 >
                   <Ionicons name={on ? 'radio-button-on' : 'radio-button-off'} size={22} color={on ? c.led : c.muted} />
@@ -228,29 +222,29 @@ export function SettingsScreen({
                     <Text style={ui.help}>{`${k.host}:${k.port}`}</Text>
                   </View>
                 </Pressable>
-                <Pressable onPress={() => askRemove(k)} accessibilityRole="button" accessibilityLabel={`${kodiName(k)} sil`} style={styles.remove}>
+                <Pressable onPress={() => askRemove(k)} accessibilityRole="button" accessibilityLabel={t('delete_named', { name: kodiName(k) })} style={styles.remove}>
                   <Ionicons name="trash-outline" size={22} color={c.muted} />
                 </Pressable>
               </View>
             );
           })}
           <Button
-            title="Yeni Kodi ekle"
+            title={t('kodi_add')}
             onPress={() => {
               setForm({ id: '', name: '', host: '', port: '8080', user: 'kodi', pass: '' });
-              setNote({ kind: 'idle', text: 'Aşağıya yeni adresi yazın ya da ağda arayıp seçin, sonra Kaydet.' });
+              setNote({ kind: 'idle', text: t('kodi_add_note') });
             }}
           />
         </Card>
       ) : null}
 
       <Card>
-        {field('name', 'Ad (isteğe bağlı)', { placeholder: 'Salon', autoCapitalize: 'sentences' })}
-        {field('host', 'Kodi adresi', { placeholder: '192.168.1.50', keyboardType: 'url' })}
-        {field('port', 'Port', { placeholder: '8080', keyboardType: 'number-pad' })}
-        {field('user', 'Kullanıcı adı', { placeholder: 'kodi' })}
+        {field('name', t('field_name'), { placeholder: t('field_name_ph'), autoCapitalize: 'sentences' })}
+        {field('host', t('field_host'), { placeholder: '192.168.1.50', keyboardType: 'url' })}
+        {field('port', t('field_port'), { placeholder: '8080', keyboardType: 'number-pad' })}
+        {field('user', t('field_user'), { placeholder: 'kodi' })}
         <View style={{ gap: 6 }}>
-          <Label>Şifre</Label>
+          <Label>{t('field_pass')}</Label>
           <TextInput
             ref={passRef}
             style={ui.input}
@@ -259,12 +253,12 @@ export function SettingsScreen({
             secureTextEntry
             autoCapitalize="none"
             autoCorrect={false}
-            accessibilityLabel="Şifre"
+            accessibilityLabel={t('field_pass')}
           />
         </View>
         <View style={styles.switchRow}>
           <Text style={[ui.help, { flex: 1 }]}>
-            {'HTTPS (yalnızca Kodi ya da önündeki sunucu HTTPS kullanıyorsa; telefonun tanıdığı bir sertifika gerekir)'}
+            {t('https_help')}
           </Text>
           <Switch
             value={!!form.https}
@@ -277,15 +271,15 @@ export function SettingsScreen({
           />
         </View>
         <View style={ui.row}>
-          <Button title="Bağlantıyı test et" onPress={() => test()} />
+          <Button title={t('test_connection')} onPress={() => test()} />
           <Button
-            title="Kaydet"
+            title={t('save')}
             primary
             flex
             onPress={() => {
               const next = parsed();
               if (next.host) onSave(next);
-              else setNote({ kind: 'err', text: 'Kodi adresini yazın.' });
+              else setNote({ kind: 'err', text: t('host_required') });
             }}
           />
         </View>
@@ -299,7 +293,7 @@ export function SettingsScreen({
         <>
           <Card>
             <View style={styles.switchRow}>
-              <Text style={styles.cardTitle}>Bulunan videoların çözünürlüğünü göster</Text>
+              <Text style={styles.cardTitle}>{t('file_size')}</Text>
               <Switch
                 value={s.fileSize !== false}
                 onValueChange={v => {
@@ -307,25 +301,25 @@ export function SettingsScreen({
                   onPrefs({ ...s, fileSize: v });
                 }}
                 trackColor={{ true: c.led, false: c.edge }}
-                accessibilityLabel="Bulunan videoların çözünürlüğünü göster"
+                accessibilityLabel={t('file_size')}
               />
             </View>
             <Text style={ui.help}>
-              {'Listede videoların yanında 1920x1080 gibi boyutu yazar (MP4, WebM, MKV, AVI, FLV, TS dosyaları ve HLS listeleri). Bunun için her dosyanın başından küçük bir parça okunur; video indirilmez.'}
+              {t('file_size_help')}
             </Text>
           </Card>
 
           <Card>
-            <Text style={styles.cardTitle}>Ses ve altyazı dili</Text>
-            <Text style={ui.help}>{"Bir video Kodi'de açılınca bu dildeki ses ve altyazı seçilir; video o dili içermiyorsa değiştirilmez."}</Text>
-            <PrefRow label="Ses dili" value={s.audioLang ? langName(s.audioLang) : 'Değiştirme'} onPress={() => setLangMenu('audio')} />
+            <Text style={styles.cardTitle}>{t('lang_title')}</Text>
+            <Text style={ui.help}>{t('lang_help')}</Text>
+            <PrefRow label={t('audio_lang')} value={s.audioLang ? langName(s.audioLang) : t('keep')} onPress={() => setLangMenu('audio')} />
             <PrefRow
-              label="Altyazı dili"
-              value={s.subLang === 'off' ? 'Kapalı' : s.subLang ? langName(s.subLang) : 'Değiştirme'}
+              label={t('sub_lang')}
+              value={s.subLang === 'off' ? t('off') : s.subLang ? langName(s.subLang) : t('keep')}
               onPress={() => setLangMenu('sub')}
             />
             <View style={styles.switchRow}>
-              <Text style={[ui.help, { flex: 1 }]}>Ses zaten altyazı dilindeyse altyazıyı kapat</Text>
+              <Text style={[ui.help, { flex: 1 }]}>{t('sub_foreign')}</Text>
               <Switch
                 value={s.subOnlyIfForeign !== false}
                 onValueChange={v => {
@@ -333,7 +327,7 @@ export function SettingsScreen({
                   onPrefs({ ...s, subOnlyIfForeign: v });
                 }}
                 trackColor={{ true: c.led, false: c.edge }}
-                accessibilityLabel="Ses zaten altyazı dilindeyse altyazıyı kapat"
+                accessibilityLabel={t('sub_foreign')}
               />
             </View>
           </Card>
@@ -341,11 +335,11 @@ export function SettingsScreen({
       ) : null}
       {langMenu ? (
         <Picker<string>
-          title={langMenu === 'audio' ? 'Ses dili' : 'Altyazı dili'}
+          title={t(langMenu === 'audio' ? 'audio_lang' : 'sub_lang')}
           value={(langMenu === 'audio' ? s.audioLang : s.subLang) || ''}
           options={[
-            { value: '', label: 'Değiştirme (Kodi seçsin)' },
-            ...(langMenu === 'sub' ? [{ value: 'off', label: 'Kapalı' }] : []),
+            { value: '', label: t('keep_kodi') },
+            ...(langMenu === 'sub' ? [{ value: 'off', label: t('off') }] : []),
             ...LANG_KEYS.map(k => ({ value: k, label: langName(k) })),
           ]}
           onPick={v => onPrefs(langMenu === 'audio' ? { ...s, audioLang: v } : { ...s, subLang: v })}
@@ -354,8 +348,7 @@ export function SettingsScreen({
       ) : null}
 
       <Text style={[ui.help, { paddingHorizontal: 4 }]}>
-        {`Kodi'de: Ayarlar → Hizmetler → Kontrol → şifre belirleyin (kullanıcı adı: kodi) ve ${HTTP_SETTING}. ` +
-          `Tarama sırasında şifre gönderilmez. ${OTHERS_SETTING} gerekmez: açıkken ağdaki her cihaz Kodi'yi şifresiz kontrol edebilir.`}
+        {t('settings_footer')}
       </Text>
     </ScrollView>
   );

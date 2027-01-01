@@ -3,6 +3,7 @@
 // its own address, so its subnet goes first.
 import * as Network from 'expo-network';
 import { HOSTNAMES, probeBoth, runPool, subnetHosts, subnetsToScan } from './discoverCore';
+import { t } from './i18n';
 
 // off: Kodi is there but remote control over HTTP is turned off, so it can't be used yet
 export type Found = { host: string; port: number; open: boolean; off?: boolean };
@@ -36,11 +37,11 @@ export async function scan(opts: {
   };
   const search = (hosts: string[]) =>
     runPool(hosts, (h: string) => probeBoth(h, port, opts.https ? 'https' : 'http'), { lanes: CONCURRENCY, stop, onFound });
-  onStep('Bilinen adlar deneniyor…');
+  onStep(t('scan_names'));
   await search(HOSTNAMES);
   for (const [i, net] of (await subnets(opts.savedHost)).entries()) {
     if (stop() || (i > 0 && seen.size)) break;
-    onStep(`${net}.x taranıyor (port ${port})…`);
+    onStep(t('scan_net', { net, port }));
     await search(subnetHosts(net));
   }
 }

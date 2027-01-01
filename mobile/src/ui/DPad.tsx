@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { c } from '../theme';
 import { tick } from './feedback';
 import type { Dir } from './TouchPad';
+import { t } from '../i18n';
 
 const SIZE = 236;
 const ARM = 72;
@@ -30,17 +31,17 @@ export function DPad({ onMove, onSelect }: { onMove: (d: Dir) => void; onSelect:
   return (
     <View style={styles.wrap} onLayout={e => setScale(Math.min(1, e.nativeEvent.layout.height / SIZE))}>
       <View style={[styles.ring, scale < 1 && { transform: [{ scale }] }]}>
-        {arrow('up', 'chevron-up', 'Yukarı', { top: 4, left: MID })}
-        {arrow('down', 'chevron-down', 'Aşağı', { bottom: 4, left: MID })}
-        {arrow('left', 'chevron-back', 'Sol', { left: 4, top: MID })}
-        {arrow('right', 'chevron-forward', 'Sağ', { right: 4, top: MID })}
+        {arrow('up', 'chevron-up', t('up'), { top: 4, left: MID })}
+        {arrow('down', 'chevron-down', t('down'), { bottom: 4, left: MID })}
+        {arrow('left', 'chevron-back', t('left'), { left: 4, top: MID })}
+        {arrow('right', 'chevron-forward', t('right'), { right: 4, top: MID })}
         <Pressable
           onPress={() => {
             tick();
             onSelect();
           }}
           accessibilityRole="button"
-          accessibilityLabel="Tamam"
+          accessibilityLabel={t('ok')}
           style={({ pressed }) => [styles.ok, pressed && styles.okPressed]}
         >
           <Text style={styles.okText} maxFontSizeMultiplier={1.3}>OK</Text>

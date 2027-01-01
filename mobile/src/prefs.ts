@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState } from 'react';
+import { t } from './i18n';
 
 export const getPref = (key: string) => AsyncStorage.getItem(`sharekodi.${key}`).catch(() => null);
 
@@ -7,11 +8,11 @@ export const getPref = (key: string) => AsyncStorage.getItem(`sharekodi.${key}`)
 export const HISTORY_HOURS_KEY = 'historyHours';
 export const HISTORY_HOURS_DEFAULT = '720'; // 30 days: an update must not wipe older history
 export const HISTORY_KEEP = [
-  { value: '0', label: 'Tutma' },
-  { value: '1', label: '1 saat' },
-  { value: '24', label: '1 gün' },
-  { value: '168', label: '7 gün' },
-  { value: '720', label: '30 gün' },
+  { value: '0', label: t('keep_off') },
+  { value: '1', label: t('keep_1h') },
+  { value: '24', label: t('keep_1d') },
+  { value: '168', label: t('keep_7d') },
+  { value: '720', label: t('keep_30d') },
 ];
 
 // A small remembered choice (like the remote's touchpad/keys mode).

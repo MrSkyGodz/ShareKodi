@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Animated, PanResponder, StyleSheet, Text, View } from 'react-native';
 import { c } from '../theme';
 import { bump, tick } from './feedback';
+import { t } from '../i18n';
 
 export type Dir = 'up' | 'down' | 'left' | 'right';
 
@@ -81,12 +82,12 @@ export function TouchPad({ onMove, onSelect }: { onMove: (d: Dir) => void; onSel
     <View
       style={styles.pad}
       accessible
-      accessibilityLabel="Dokunmatik panel: kaydır yön, dokun tamam"
-      accessibilityHint="Ekran okuyucuyla Tuşlar modunu kullanın"
+      accessibilityLabel={t('pad_label')}
+      accessibilityHint={t('pad_hint')}
       {...pan.panHandlers}
     >
       <Text style={styles.hint} pointerEvents="none" maxFontSizeMultiplier={1.3}>
-        {'Kaydır: yön\nDokun: OK\nKaydır ve tut: devam et'}
+        {t('pad_help')}
       </Text>
       <Animated.Text pointerEvents="none" allowFontScaling={false} style={[styles.arrow, { opacity: fade }]}>
         {shown ? ARROW[shown] : ''}

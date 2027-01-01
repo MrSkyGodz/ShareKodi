@@ -8,6 +8,7 @@ import { Button, Card, NONE, Note, NoteText } from './common';
 import { DPad } from './DPad';
 import { tick } from './feedback';
 import { Key } from './Key';
+import { t } from '../i18n';
 
 const POLL_MS = 3000;
 const WAIT_POLL_MS = 2000; // while Kodi reads the repository
@@ -15,20 +16,20 @@ const GIVE_UP_MS = 60000;
 
 const TEXT: Record<StepId, { title: string; body: string }> = {
   unknown: {
-    title: 'Bilinmeyen kaynaklara izin ver',
-    body: "Bu ayar kapalıyken Kodi zip'ten kurulum yapmaz. Televizyonda çıkan uyarıda Evet'i seç.",
+    title: t('wiz_unknown_title'),
+    body: t('wiz_unknown_body'),
   },
   source: {
-    title: 'ShareKodi kaynağını ekle',
-    body: 'Televizyonda Dosya yöneticisi açılır: Kaynak ekle → <Yok>. Klavye açılınca "Adresi yaz"a bas, sonra Tamam.',
+    title: t('wiz_source_title'),
+    body: t('wiz_source_body'),
   },
   repo: {
-    title: 'Repoyu kur',
-    body: 'Eklentiler ekranı "Zip dosyasından yükle" üzerinde açılır: Tamam → ShareKodi → repository.sharekodi zip dosyası.',
+    title: t('wiz_repo_title'),
+    body: t('wiz_repo_body'),
   },
   helper: {
-    title: "ShareKodi Helper'ı kur",
-    body: "Dokunun; TV'de Evet deyin.",
+    title: t('wiz_helper_title'),
+    body: t('wiz_helper_body'),
   },
 };
 
@@ -61,9 +62,9 @@ export function HelperCard({ s }: { s: KodiSettings }) {
   }, [open, s, waiting]);
   useEffect(() => {
     if (!waiting) return;
-    const t = setTimeout(() => setGaveUp(true), GIVE_UP_MS);
+    const id = setTimeout(() => setGaveUp(true), GIVE_UP_MS);
     return () => {
-      clearTimeout(t);
+      clearTimeout(id);
       setGaveUp(false);
     };
   }, [waiting]);
@@ -90,8 +91,8 @@ export function HelperCard({ s }: { s: KodiSettings }) {
       const typed = await setup.typeAddress(s);
       setNote(
         typed
-          ? { kind: 'ok', text: "Adres yazıldı. Televizyondaki kaynak penceresinde Tamam düğmesine gidip bas; adı ShareKodi olarak kalabilir." }
-          : { kind: 'err', text: 'Önce televizyonda Kaynak ekle → <Yok> seç; klavye açılınca tekrar dene.' },
+          ? { kind: 'ok', text: t('wiz_typed') }
+          : { kind: 'err', text: t('wiz_no_keyboard') },
       );
     } catch (e: any) {
       setNote({ kind: 'err', text: e.message });
@@ -105,28 +106,28 @@ export function HelperCard({ s }: { s: KodiSettings }) {
   const actions = (id: StepId) => {
     switch (id) {
       case 'unknown':
-        return <Button title="Kodi'de aç" onPress={() => act(() => setup.allowUnknown(s), "Televizyondaki uyarıda Evet'i seç.")} />;
+        return <Button title={t('wiz_open_kodi')} onPress={() => act(() => setup.allowUnknown(s), t('wiz_unknown_note'))} />;
       case 'source':
         return (
           <View style={styles.row}>
-            <Button title="Dosya yöneticisi" onPress={() => act(() => setup.openFiles(s), 'Televizyonda: Kaynak ekle → <Yok>, sonra "Adresi yaz".')} />
-            <Button title="Adresi yaz" primary onPress={typeAddress} />
+            <Button title={t('wiz_files')} onPress={() => act(() => setup.openFiles(s), t('wiz_files_note'))} />
+            <Button title={t('wiz_type')} primary onPress={typeAddress} />
           </View>
         );
       case 'repo':
-        return <Button title="Eklentiler ekranını aç" onPress={() => act(() => setup.openInstall(s), "Televizyonda: Tamam → ShareKodi → repository.sharekodi.")} />;
+        return <Button title={t('wiz_addons')} onPress={() => act(() => setup.openInstall(s), t('wiz_addons_note'))} />;
       case 'helper':
-        if (state?.installed) return <Button title="Etkinleştir" primary onPress={() => act(() => setup.enable(s), '')} />;
-        if (state?.available) return <Button title="Helper'ı kur" primary onPress={() => act(() => setup.install(s), "TV'de Evet deyin.")} />;
+        if (state?.installed) return <Button title={t('wiz_enable')} primary onPress={() => act(() => setup.enable(s), '')} />;
+        if (state?.available) return <Button title={t('wiz_install')} primary onPress={() => act(() => setup.install(s), t('wiz_install_note'))} />;
         return gaveUp ? (
           <View style={{ gap: 10 }}>
             <Text style={styles.help}>
-              {"Helper depoda görünmedi. Kodi internete bağlı mı? Depoları açıp ShareKodi Repository → Video eklentileri → ShareKodi Helper → Yükle'yi seçin."}
+              {t('wiz_not_found')}
             </Text>
-            <Button title="Depoları aç" onPress={() => act(() => setup.openRepo(s), 'Televizyonda: ShareKodi Repository → Video eklentileri → ShareKodi Helper → Yükle.')} />
+            <Button title={t('wiz_repos')} onPress={() => act(() => setup.openRepo(s), t('wiz_repos_note'))} />
           </View>
         ) : (
-          <Text style={styles.help}>Kodi depoyu okuyor...</Text>
+          <Text style={styles.help}>{t('wiz_reading')}</Text>
         );
     }
   };
@@ -136,31 +137,31 @@ export function HelperCard({ s }: { s: KodiSettings }) {
       <View style={styles.head}>
         <Ionicons name={ready ? 'checkmark-circle' : 'extension-puzzle-outline'} size={24} color={ready ? c.good : c.led} />
         <View style={{ flex: 1 }}>
-          <Text style={styles.title}>Kodi yardımcısı</Text>
+          <Text style={styles.title}>{t('helper_title')}</Text>
           <Text style={[styles.status, { color: ready ? c.good : c.muted }]}>
             {state == null
-              ? 'Durum okunamadı'
+              ? t('helper_unreadable')
               : ready
-                ? `Kurulu (${state.version})`
+                ? t('helper_ready', { v: state.version })
                 : state.installed
-                  ? 'Kurulu ama kapalı'
-                  : 'Kurulu değil'}
+                  ? t('helper_disabled')
+                  : t('helper_missing')}
           </Text>
         </View>
         {ready ? null : (
           <Pressable onPress={() => setOpen(!open)} accessibilityRole="button" hitSlop={8} style={styles.toggle}>
-            <Text style={styles.toggleText}>{open ? 'Kapat' : 'Kur'}</Text>
+            <Text style={styles.toggleText}>{t(open ? 'close' : 'helper_setup')}</Text>
           </Pressable>
         )}
       </View>
       <Text style={styles.help}>
-        {'Bellekteki listeleri, altyazıları ve tarayıcı bilgisi isteyen siteleri oynatır. Bir kez kurulunca kendini günceller.'}
+        {t('helper_help')}
       </Text>
 
       {open && !ready ? (
         <View style={{ gap: 12 }}>
           <Text style={styles.help}>
-            {"Kodi uzaktan eklenti kurdurmuyor. Düğmeler doğru ekranı televizyonda açar; seçimi aşağıdaki kumandayla yaparsın. Biten adımlar kendiliğinden işaretlenir."}
+            {t('wiz_intro')}
           </Text>
           {STEPS.map((id, i) => {
             const done = !!state?.[id];
@@ -177,7 +178,7 @@ export function HelperCard({ s }: { s: KodiSettings }) {
                   <View style={{ gap: 10 }}>
                     {id === 'helper' && !state?.installed && !state?.available ? null : (
                       <Text style={styles.help}>
-                        {id === 'helper' && state?.installed ? "Yardımcı kurulu ama Kodi'de kapalı." : TEXT[id].body}
+                        {id === 'helper' && state?.installed ? t('helper_off_in_kodi') : TEXT[id].body}
                       </Text>
                     )}
                     {id === 'source' ? <Text style={styles.url}>{REPO_URL}</Text> : null}
@@ -194,8 +195,8 @@ export function HelperCard({ s }: { s: KodiSettings }) {
               onSelect={() => press(() => remote.select(s))}
             />
             <View style={styles.row}>
-              <Key icon="arrow-undo" label="Geri" onPress={() => press(() => remote.back(s))} />
-              <Key icon="home-outline" label="Ana menü" onPress={() => press(() => remote.home(s))} />
+              <Key icon="arrow-undo" label={t('back')} onPress={() => press(() => remote.back(s))} />
+              <Key icon="home-outline" label={t('home')} onPress={() => press(() => remote.home(s))} />
             </View>
           </View>
         </View>

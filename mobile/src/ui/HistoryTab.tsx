@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Found, SUBTITLE, describe, quality, shortUrl, subtitles } from '../finder/finds';
+import { Found, SUBTITLE, describe, kindLabel, quality, shortUrl, subtitles } from '../finder/finds';
 import { playFound } from '../finder/play';
 import { Visit, applyRetention, clearHistory, useHistory } from '../history';
 import type { KodiSettings } from '../kodi';
@@ -11,6 +11,7 @@ import { c } from '../theme';
 import { Button, Card, ui } from './common';
 import { tick } from './feedback';
 import { Picker } from './Picker';
+import { locale, t } from '../i18n';
 
 type Props = {
   s: KodiSettings;
@@ -23,8 +24,8 @@ type Props = {
 function when(at: number) {
   const d = new Date(at);
   const today = new Date().toDateString() === d.toDateString();
-  const time = d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
-  return today ? time : `${d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' })} ${time}`;
+  const time = d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+  return today ? time : `${d.toLocaleDateString(locale, { day: 'numeric', month: 'short' })} ${time}`;
 }
 
 function host(url: string) {
@@ -51,16 +52,16 @@ export function HistoryTab({ s, onOpen, onSent, onError, onNote }: Props) {
     // A shorter time deletes for good: ask first when it would. (An event handler: the clock is fine here.)
     const lost = visits.length - pruneVisits(visits, Number(v), Date.now()).length;
     if (!lost) return apply();
-    Alert.alert('Geçmiş silinecek', `${lost} kayıt kalıcı olarak silinecek.`, [
-      { text: 'İptal', style: 'cancel' },
-      { text: 'Temizle', style: 'destructive', onPress: apply },
+    Alert.alert(t('hist_delete_title'), t('hist_delete_body', { n: lost }), [
+      { text: t('cancel'), style: 'cancel' },
+      { text: t('clear'), style: 'destructive', onPress: apply },
     ]);
   };
 
   const askClear = () =>
-    Alert.alert('Geçmişi temizle', 'Tüm geçmiş kalıcı olarak silinsin mi?', [
-      { text: 'İptal', style: 'cancel' },
-      { text: 'Temizle', style: 'destructive', onPress: () => clearHistory() },
+    Alert.alert(t('hist_clear'), t('hist_clear_confirm'), [
+      { text: t('cancel'), style: 'cancel' },
+      { text: t('clear'), style: 'destructive', onPress: () => clearHistory() },
     ]);
 
   const retention = (
@@ -74,14 +75,14 @@ export function HistoryTab({ s, onOpen, onSent, onError, onNote }: Props) {
         style={({ pressed }) => [styles.keep, pressed && { backgroundColor: c.keyHi }]}
       >
         <Text style={[ui.help, { flex: 1 }]} maxFontSizeMultiplier={1.4}>
-          Geçmişi sakla
+          {t('hist_keep')}
         </Text>
         <Text style={styles.keepValue} maxFontSizeMultiplier={1.4}>
           {HISTORY_KEEP.find(o => o.value === keep)?.label}
         </Text>
         <Ionicons name="chevron-down" size={16} color={c.muted} />
       </Pressable>
-      {picking ? <Picker<string> title="Geçmişi sakla" value={keep} options={HISTORY_KEEP} onPick={chooseKeep} onClose={() => setPicking(false)} /> : null}
+      {picking ? <Picker<string> title={t('hist_keep')} value={keep} options={HISTORY_KEEP} onPick={chooseKeep} onClose={() => setPicking(false)} /> : null}
     </>
   );
 
@@ -89,8 +90,8 @@ export function HistoryTab({ s, onOpen, onSent, onError, onNote }: Props) {
     tick();
     try {
       await playFound(s, f, subtitles(v.items), v.title, queue);
-      if (queue) onNote(`Sıraya eklendi: ${describe(f)}`);
-      else onSent(`Kodi'de açıldı: ${describe(f)}`);
+      if (queue) onNote(t('queued_find', { what: describe(f) }));
+      else onSent(t('opened_find', { what: describe(f) }));
     } catch (e: any) {
       onError(e.message);
     }
@@ -102,8 +103,8 @@ export function HistoryTab({ s, onOpen, onSent, onError, onNote }: Props) {
         <Card>
           <Text style={ui.help}>
             {keep === '0'
-              ? 'Geçmiş kapalı. Aşağıdan ne kadar tutulacağını seçebilirsin.'
-              : 'Henüz geçmiş yok. Gönderdiğin bağlantılar ve sayfalarda bulunan videolar burada görünür; yalnızca bu telefonda tutulur.'}
+              ? t('hist_off')
+              : t('hist_empty')}
           </Text>
         </Card>
         {retention}
@@ -118,23 +119,23 @@ export function HistoryTab({ s, onOpen, onSent, onError, onNote }: Props) {
         <TextInput
           value={query}
           onChangeText={setQuery}
-          placeholder="Geçmişte ara (başlık, site, adres)"
+          placeholder={t('hist_search_ph')}
           placeholderTextColor={c.muted}
           autoCorrect={false}
           autoCapitalize="none"
           returnKeyType="search"
-          accessibilityLabel="Geçmişte ara"
+          accessibilityLabel={t('hist_search')}
           maxFontSizeMultiplier={1.4}
           style={styles.searchInput}
         />
         {query ? (
-          <Pressable onPress={() => setQuery('')} accessibilityRole="button" accessibilityLabel="Aramayı temizle" style={styles.icon}>
+          <Pressable onPress={() => setQuery('')} accessibilityRole="button" accessibilityLabel={t('hist_search_clear')} style={styles.icon}>
             <Ionicons name="close" size={20} color={c.muted} />
           </Pressable>
         ) : null}
       </View>
       {retention}
-      {found.length ? null : <Text style={ui.help}>Aramaya uyan kayıt yok.</Text>}
+      {found.length ? null : <Text style={ui.help}>{t('hist_no_match')}</Text>}
       {found.map(v => {
         const videos = v.items.filter(f => f.kind !== SUBTITLE);
         return (
@@ -152,7 +153,7 @@ export function HistoryTab({ s, onOpen, onSent, onError, onNote }: Props) {
                   onOpen(v.page);
                 }}
                 accessibilityRole="button"
-                accessibilityLabel="Tekrar aç"
+                accessibilityLabel={t('hist_reopen')}
                 style={({ pressed }) => [styles.icon, pressed && { backgroundColor: c.keyHi }]}
               >
                 <Ionicons name="refresh" size={22} color={c.led} />
@@ -163,12 +164,12 @@ export function HistoryTab({ s, onOpen, onSent, onError, onNote }: Props) {
                 key={f.kind + f.url}
                 onPress={() => send(v, f)}
                 accessibilityRole="button"
-                accessibilityLabel={`${f.kind} ${describe(f)} Kodi'ye gönder`}
+                accessibilityLabel={t('send_find', { what: `${kindLabel(f.kind)} ${describe(f)}` })}
                 style={({ pressed }) => [styles.item, pressed && { backgroundColor: c.keyHi }]}
               >
                 <View style={{ flex: 1, gap: 4 }}>
                   <View style={styles.chips}>
-                    <Text style={styles.badge} maxFontSizeMultiplier={1.4}>{f.kind}</Text>
+                    <Text style={styles.badge} maxFontSizeMultiplier={1.4}>{kindLabel(f.kind)}</Text>
                     {quality(f) ? <Text style={styles.chip} maxFontSizeMultiplier={1.4}>{quality(f)}</Text> : null}
                   </View>
                   <Text style={styles.itemText} maxFontSizeMultiplier={1.6} numberOfLines={1} ellipsizeMode="head">
@@ -182,7 +183,7 @@ export function HistoryTab({ s, onOpen, onSent, onError, onNote }: Props) {
                   }}
                   hitSlop={4}
                   accessibilityRole="button"
-                  accessibilityLabel={`${describe(f)} sıraya ekle`}
+                  accessibilityLabel={t('queue_find', { what: describe(f) })}
                   style={({ pressed }) => [styles.queue, pressed && { backgroundColor: c.keyHi }]}
                 >
                   <Ionicons name="list-outline" size={20} color={c.led} />
@@ -194,7 +195,7 @@ export function HistoryTab({ s, onOpen, onSent, onError, onNote }: Props) {
         );
       })}
       <Button
-        title="Geçmişi temizle"
+        title={t('hist_clear')}
         onPress={() => {
           tick();
           askClear();

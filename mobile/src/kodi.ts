@@ -2,6 +2,7 @@
 
 import * as core from './kodicore';
 import { langPrefsApply } from './langprefs';
+import { t } from './i18n';
 
 export type LangChange = { what: 'audio' | 'sub' | 'subOff' | 'subMissing'; lang?: string };
 
@@ -36,7 +37,7 @@ function base64(text: string): string {
 const baseUrl = (s: KodiSettings) => `${s.https ? 'https' : 'http'}://${s.host}:${s.port}`;
 
 export async function kodiRpc<T = any>(s: KodiSettings, method: string, params?: object): Promise<T> {
-  if (!s.host) throw new KodiError('Kodi adresi girilmedi.');
+  if (!s.host) throw new KodiError(t('err_no_host'));
   const headers: Record<string, string> = { 'Content-Type': 'application/json', ...authHeaders(s) };
 
   const ctrl = new AbortController();
@@ -50,14 +51,14 @@ export async function kodiRpc<T = any>(s: KodiSettings, method: string, params?:
       signal: ctrl.signal,
     });
   } catch {
-    throw new KodiError(`Kodi'ye ulaşılamadı (${s.host}:${s.port}). Kodi açık mı, aynı ağda mısınız?`);
+    throw new KodiError(t('err_unreachable', { host: `${s.host}:${s.port}` }));
   } finally {
     clearTimeout(timer);
   }
-  if (res.status === 401) throw new KodiError('Kullanıcı adı veya şifre yanlış.');
-  if (!res.ok) throw new KodiError(`Kodi hata döndürdü (HTTP ${res.status}).`);
+  if (res.status === 401) throw new KodiError(t('err_auth'));
+  if (!res.ok) throw new KodiError(t('err_http', { status: res.status }));
   const json = await res.json();
-  if (json.error) throw new KodiError(json.error.message || 'Kodi komutu reddetti.');
+  if (json.error) throw new KodiError(json.error.message || t('err_rejected'));
   return json.result as T;
 }
 
@@ -98,7 +99,7 @@ export function resolveLink(raw: string): Resolved | null {
   const yt = youtubeId(url);
   if (yt) return { file: `plugin://plugin.video.youtube/play/?video_id=${yt}`, label: 'YouTube' };
   if (/^(https?|plugin|rtmp|rtsp):\/\//i.test(url) && (MEDIA_RE.test(url) || /^plugin:/i.test(url))) {
-    return { file: url, label: 'Video bağlantısı' };
+    return { file: url, label: t('video_link') };
   }
   return null;
 }
@@ -113,8 +114,8 @@ export const kodiEnv = (s: KodiSettings) => ({
   rpc: (method: string, params?: object) => kodiRpc(s, method, params),
   setLabel: (file: string, label: string) => queueLabels.set(file, label),
   getLabels: () => Object.fromEntries(queueLabels),
-  queuePluginError: () => new KodiError('Başka bir eklentinin bağlantısı (ör. YouTube) sıraya eklenemez. Hemen oynatın.'),
-  blockedPluginError: () => new KodiError('Güvenlik için açılmadı: eklenti (plugin://) bağlantılarından yalnızca YouTube kabul edilir.'),
+  queuePluginError: () => new KodiError(t('err_queue_plugin')),
+  blockedPluginError: () => new KodiError(t('blocked_plugin')),
 });
 
 // See kodicore.js openVideo. prefsByHelper: the helper applies the language preferences itself
@@ -154,7 +155,7 @@ async function activePlayer(s: KodiSettings): Promise<number | null> {
 
 async function withPlayer(s: KodiSettings, method: string, extra: object = {}) {
   const id = await activePlayer(s);
-  if (id == null) throw new KodiError('Kodi\'de şu an oynayan bir şey yok.');
+  if (id == null) throw new KodiError(t('err_nothing_playing'));
   await kodiRpc(s, method, { playerid: id, ...extra });
 }
 
@@ -189,9 +190,9 @@ export const remote = {
 
 // Jump to an absolute position (dragging the progress bar).
 export function seekTo(s: KodiSettings, seconds: number) {
-  const t = Math.max(0, Math.round(seconds));
+  const at = Math.max(0, Math.round(seconds));
   return withPlayer(s, 'Player.Seek', {
-    value: { time: { hours: Math.floor(t / 3600), minutes: Math.floor((t % 3600) / 60), seconds: t % 60, milliseconds: 0 } },
+    value: { time: { hours: Math.floor(at / 3600), minutes: Math.floor((at % 3600) / 60), seconds: at % 60, milliseconds: 0 } },
   });
 }
 

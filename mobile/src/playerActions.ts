@@ -1,6 +1,7 @@
 // Player calls that only the "playing" tab needs.
 import { KodiError, KodiSettings, kodiRpc } from './kodi';
 import { linkFrom } from './pure';
+import { t } from './i18n';
 
 // The speed last chosen here, kept while the tab is closed (Kodi does not report a tempo).
 let chosen = { item: '', value: 1 };
@@ -10,7 +11,7 @@ export const keepSpeed = (next: typeof chosen) => (chosen = next);
 async function videoPlayer(s: KodiSettings): Promise<number> {
   const players: { playerid: number; type: string }[] = await kodiRpc(s, 'Player.GetActivePlayers');
   const p = players.find(x => x.type === 'video') ?? players[0];
-  if (!p) throw new KodiError("Kodi'de şu an oynayan bir şey yok.");
+  if (!p) throw new KodiError(t('err_nothing_playing'));
   return p.playerid;
 }
 
@@ -28,7 +29,7 @@ export async function setPlaybackSpeed(s: KodiSettings, value: number) {
   const sync = (await kodiRpc(s, 'Settings.GetSettingValue', { setting: 'videoplayer.usedisplayasclock' }).catch(() => null))?.value;
   if (sync === true) await kodiRpc(s, 'Player.SetTempo', { playerid, tempo: value });
   else if (value === 1 || value === 2) await kodiRpc(s, 'Player.SetSpeed', { playerid, speed: value });
-  else throw new KodiError("Bu hız için Kodi'de Ayarlar → Oynatıcı → Videolar → 'Oynatmayı ekrana eşitle' açık olmalı.");
+  else throw new KodiError(t('err_tempo'));
 }
 
 // Next / previous chapter; Kodi takes a big step where the video has no chapters.

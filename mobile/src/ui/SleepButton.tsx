@@ -7,6 +7,7 @@ import type { SavedKodi } from '../lists';
 import { Sleep, chosenSleep, keepSleep } from '../sleep';
 import { Picker } from './Picker';
 import { TrackButton } from './TrackButton';
+import { t } from '../i18n';
 
 const MINUTES = [15, 30, 45, 60, 90];
 const AT_END = -1;
@@ -19,8 +20,8 @@ export function SleepButton({ s, remaining, onError }: { s: SavedKodi; remaining
   // Back to off once the time is up.
   useEffect(() => {
     if (!sleep) return;
-    const t = setTimeout(() => setChosen(keepSleep(s.id, null)), Math.max(0, sleep.until - Date.now()));
-    return () => clearTimeout(t);
+    const id = setTimeout(() => setChosen(keepSleep(s.id, null)), Math.max(0, sleep.until - Date.now()));
+    return () => clearTimeout(id);
   }, [sleep, s.id]);
 
   const open = async () => {
@@ -28,15 +29,15 @@ export function SleepButton({ s, remaining, onError }: { s: SavedKodi; remaining
     if (helper.enabled && versionAtLeast(helper.version, SLEEP_HELPER)) setMenu(true);
     else {
       Alert.alert(
-        'Uyku zamanlayıcı',
-        `Bunun için Kodi'deki ShareKodi Helper ${SLEEP_HELPER} ya da üstü gerekiyor. Yardımcıyı Ayarlar'dan kurun ya da Kodi'de güncelleyin.`,
+        t('sleep'),
+        t('sleep_need_helper', { v: SLEEP_HELPER }),
       );
     }
   };
 
   const pick = async (value: number) => {
     const minutes = value === AT_END ? Math.min(600, Math.max(1, Math.ceil(remaining / 60))) : value; // 600: the helper's most
-    const label = value === AT_END ? 'Video sonu' : `${value} dk`;
+    const label = value === AT_END ? t('sleep_end') : t('sleep_min', { n: value });
     try {
       await setSleep(s, minutes);
       setChosen(keepSleep(s.id, minutes ? { value, label, until: Date.now() + minutes * 60000 } : null));
@@ -47,15 +48,15 @@ export function SleepButton({ s, remaining, onError }: { s: SavedKodi; remaining
 
   return (
     <>
-      <TrackButton compact icon="moon-outline" label={sleep?.label ?? ''} a11y={`Uyku zamanlayıcı: ${sleep?.label ?? 'kapalı'}`} onPress={open} />
+      <TrackButton compact icon="moon-outline" label={sleep?.label ?? ''} a11y={t('sleep_value', { v: sleep?.label ?? t('off_lower') })} onPress={open} />
       {menu ? (
         <Picker<number>
-          title="Uyku zamanlayıcı"
+          title={t('sleep')}
           value={sleep?.value ?? 0}
           options={[
-            { value: 0, label: 'Kapalı' },
-            ...MINUTES.map(m => ({ value: m, label: `${m} dk` })),
-            ...(remaining > 0 ? [{ value: AT_END, label: 'Bu video bitince' }] : []),
+            { value: 0, label: t('off') },
+            ...MINUTES.map(m => ({ value: m, label: t('sleep_min', { n: m }) })),
+            ...(remaining > 0 ? [{ value: AT_END, label: t('sleep_video') }] : []),
           ]}
           onPick={pick}
           onClose={() => setMenu(false)}

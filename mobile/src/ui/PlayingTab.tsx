@@ -15,6 +15,7 @@ import { Option, Picker } from './Picker';
 import { SleepButton } from './SleepButton';
 import { Slider } from './Slider';
 import { TrackButton } from './TrackButton';
+import { t } from '../i18n';
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
 
@@ -49,8 +50,8 @@ export function PlayingTab({ s, status, run, goSend, onError }: Props) {
   }, [s, item]);
   useEffect(() => {
     if (!copied) return;
-    const t = setTimeout(() => setCopied(''), 2500);
-    return () => clearTimeout(t);
+    const id = setTimeout(() => setCopied(''), 2500);
+    return () => clearTimeout(id);
   }, [copied]);
   const { width } = useWindowDimensions();
 
@@ -58,9 +59,9 @@ export function PlayingTab({ s, status, run, goSend, onError }: Props) {
     return (
       <View style={styles.empty}>
         <Ionicons name="tv-outline" size={56} color={c.edge} />
-        <Text style={styles.emptyTitle}>{"Kodi'de şu an bir şey oynamıyor"}</Text>
-        <Text style={styles.emptyText}>{'Bir bağlantı gönder ya da başka bir uygulamada Paylaş → ShareKodi seç.'}</Text>
-        <Button title="Bağlantı gönder" primary onPress={goSend} />
+        <Text style={styles.emptyTitle}>{t('idle_title')}</Text>
+        <Text style={styles.emptyText}>{t('idle_body')}</Text>
+        <Button title={t('send_link')} primary onPress={goSend} />
         {/* a running sleep timer can still be turned off */}
         {chosenSleep(s.id) ? <SleepButton key={s.id} s={s} remaining={0} onError={onError} /> : null}
       </View>
@@ -79,9 +80,9 @@ export function PlayingTab({ s, status, run, goSend, onError }: Props) {
     );
   };
   const askClear = () =>
-    Alert.alert('Sırayı temizle', 'Sıradaki videolar listeden çıkarılsın mı?', [
-      { text: 'İptal', style: 'cancel' },
-      { text: 'Temizle', style: 'destructive', onPress: () => run(clearUpNext) },
+    Alert.alert(t('queue_clear'), t('queue_clear_confirm'), [
+      { text: t('cancel'), style: 'cancel' },
+      { text: t('clear'), style: 'destructive', onPress: () => run(clearUpNext) },
     ]);
   const showArt = p.art && artFailed !== p.art;
   const queued = !!status?.next.length; // the cover gives its room to the list of what comes next
@@ -106,10 +107,10 @@ export function PlayingTab({ s, status, run, goSend, onError }: Props) {
       <View style={styles.titleRow}>
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={styles.title} numberOfLines={2} maxFontSizeMultiplier={1.4}>
-            {p.title || 'Adsız'}
+            {p.title || t('untitled')}
           </Text>
           <Text style={styles.sub} maxFontSizeMultiplier={1.4} accessibilityLiveRegion="polite">
-            {copied === item ? 'Bağlantı kopyalandı' : p.paused ? 'Duraklatıldı' : 'Oynatılıyor'}
+            {t(copied === item ? 'link_copied' : p.paused ? 'paused' : 'now_playing')}
           </Text>
         </View>
         {url ? (
@@ -122,7 +123,7 @@ export function PlayingTab({ s, status, run, goSend, onError }: Props) {
               );
             }}
             accessibilityRole="button"
-            accessibilityLabel="Bağlantıyı kopyala"
+            accessibilityLabel={t('link_copy')}
             style={({ pressed }) => [styles.nextBtn, pressed && { backgroundColor: c.keyHi }]}
           >
             <Ionicons name="copy-outline" size={22} color={c.led} />
@@ -136,7 +137,7 @@ export function PlayingTab({ s, status, run, goSend, onError }: Props) {
           value={p.time}
           max={p.total}
           disabled={live}
-          label="Video konumu"
+          label={t('seek_label')}
           format={clock}
           step={10}
           onCommit={v => run(k => seekTo(k, v))}
@@ -145,39 +146,39 @@ export function PlayingTab({ s, status, run, goSend, onError }: Props) {
           <Text style={styles.time} maxFontSizeMultiplier={1.4}>
             {clock(p.time)}
           </Text>
-          <Text style={styles.time} maxFontSizeMultiplier={1.4}>{live ? 'canlı yayın' : `-${clock(p.total - p.time)}`}</Text>
+          <Text style={styles.time} maxFontSizeMultiplier={1.4}>{live ? t('live') : `-${clock(p.total - p.time)}`}</Text>
         </View>
       </View>
 
       <View style={styles.transport}>
-        <Key icon="stop" label="Durdur" size={48} onPress={() => run(remote.stop)} />
-        <Key icon="play-back" label="30 saniye geri" size={56} onPress={() => run(remote.back30)} onLongPress={() => run(k => chapterStep(k, 'previous'))} hint="Basılı tutunca önceki bölüm" />
-        <Key icon={p.paused ? 'play' : 'pause'} label={p.paused ? 'Oynat' : 'Duraklat'} size={76} primary onPress={() => run(remote.playPause)} />
-        <Key icon="play-forward" label="30 saniye ileri" size={56} onPress={() => run(remote.fwd30)} onLongPress={() => run(k => chapterStep(k, 'next'))} hint="Basılı tutunca sonraki bölüm" />
-        <Key icon="information-circle-outline" label="Bilgi" size={48} onPress={() => run(remote.info)} />
+        <Key icon="stop" label={t('stop')} size={48} onPress={() => run(remote.stop)} />
+        <Key icon="play-back" label={t('back30')} size={56} onPress={() => run(remote.back30)} onLongPress={() => run(k => chapterStep(k, 'previous'))} hint={t('back30_hint')} />
+        <Key icon={p.paused ? 'play' : 'pause'} label={t(p.paused ? 'play' : 'pause')} size={76} primary onPress={() => run(remote.playPause)} />
+        <Key icon="play-forward" label={t('fwd30')} size={56} onPress={() => run(remote.fwd30)} onLongPress={() => run(k => chapterStep(k, 'next'))} hint={t('fwd30_hint')} />
+        <Key icon="information-circle-outline" label={t('info')} size={48} onPress={() => run(remote.info)} />
       </View>
 
       {queued ? null : (
         <Text style={styles.hint} maxFontSizeMultiplier={1.3}>
-          {'±30 sn tuşlarını basılı tut: bölüm atla'}
+          {t('chapter_hint')}
         </Text>
       )}
 
       <View style={styles.tracks}>
         <TrackButton
           icon="text"
-          label={`Altyazı: ${p.subtitle == null ? 'kapalı' : nameOf(p.subtitles, p.subtitle) || 'açık'}`}
+          label={t('subtitle_value', { v: p.subtitle == null ? t('off_lower') : nameOf(p.subtitles, p.subtitle) || t('on_lower') })}
           onPress={() => setMenu('sub')}
         />
-        <TrackButton icon="musical-notes-outline" label={`Ses: ${nameOf(p.audios, p.audio) || '–'}`} onPress={() => setMenu('audio')} />
-        {live ? null : <TrackButton compact icon="speedometer-outline" label={`${rate}x`} a11y={`Oynatma hızı: ${rate}x`} onPress={openSpeed} />}
+        <TrackButton icon="musical-notes-outline" label={t('audio_value', { v: nameOf(p.audios, p.audio) || '–' })} onPress={() => setMenu('audio')} />
+        {live ? null : <TrackButton compact icon="speedometer-outline" label={`${rate}x`} a11y={t('speed_value', { v: `${rate}x` })} onPress={openSpeed} />}
         <SleepButton key={s.id} s={s} remaining={live ? 0 : p.total - p.time} onError={onError} />
       </View>
       {menu === 'speed' ? (
         <Picker<number>
-          title="Oynatma hızı"
+          title={t('speed')}
           value={rate}
-          options={SPEEDS.map(v => ({ value: v, label: v === 1 ? 'Normal (1x)' : `${v}x` }))}
+          options={SPEEDS.map(v => ({ value: v, label: v === 1 ? t('speed_normal') : `${v}x` }))}
           onPick={v =>
             run(async k => {
               await setPlaybackSpeed(k, v);
@@ -189,14 +190,14 @@ export function PlayingTab({ s, status, run, goSend, onError }: Props) {
       ) : null}
       {menu === 'sub' ? (
         <Picker<number | 'off' | 'on'>
-          title="Altyazı"
+          title={t('subtitle')}
           value={p.subtitle ?? 'off'}
           options={[
-            { value: 'off', label: 'Kapalı' },
+            { value: 'off', label: t('off') },
             ...(p.subtitles.length
-              ? p.subtitles.map((t, i): Option<number> => ({ value: t.index, ...trackLabel(t, i + 1) }))
+              ? p.subtitles.map((track, i): Option<number> => ({ value: track.index, ...trackLabel(track, i + 1) }))
               : // Kodi doesn't always list an external subtitle file: plain on still works
-                [{ value: 'on' as const, label: 'Açık', detail: 'Kodi altyazı listesi vermedi' }]),
+                [{ value: 'on' as const, label: t('on'), detail: t('no_sub_list') }]),
           ]}
           onPick={v => run(k => setSubtitle(k, v))}
           onClose={() => setMenu(null)}
@@ -204,9 +205,9 @@ export function PlayingTab({ s, status, run, goSend, onError }: Props) {
       ) : null}
       {menu === 'audio' ? (
         <Picker<number | null>
-          title="Ses"
+          title={t('audio')}
           value={p.audio}
-          options={p.audios.map((t, i) => ({ value: t.index, ...trackLabel(t, i + 1) }))}
+          options={p.audios.map((track, i) => ({ value: track.index, ...trackLabel(track, i + 1) }))}
           onPick={v => v != null && run(k => setAudio(k, v))}
           onClose={() => setMenu(null)}
         />
@@ -220,7 +221,7 @@ export function PlayingTab({ s, status, run, goSend, onError }: Props) {
           }}
           hitSlop={8}
           accessibilityRole="button"
-          accessibilityLabel={status?.muted ? 'Sesi aç' : 'Sessize al'}
+          accessibilityLabel={t(status?.muted ? 'unmute' : 'mute')}
           style={styles.mute}
         >
           <Ionicons name={status?.muted ? 'volume-mute' : 'volume-medium'} size={24} color={status?.muted ? c.bad : c.muted} />
@@ -229,7 +230,7 @@ export function PlayingTab({ s, status, run, goSend, onError }: Props) {
           <Slider
             value={status?.volume ?? 0}
             max={100}
-            label="Ses"
+            label={t('volume')}
             format={v => String(Math.round(v))}
             step={5}
             color={c.ink}
@@ -242,7 +243,7 @@ export function PlayingTab({ s, status, run, goSend, onError }: Props) {
       {status?.next.length ? (
         <View style={{ flex: 1, minHeight: 140, gap: 4 }}>
           <View style={styles.nextHead}>
-            <Text style={[styles.sub, { flex: 1, fontWeight: '600' }]} maxFontSizeMultiplier={1.4}>{`Sıradakiler (${status.next.length})`}</Text>
+            <Text style={[styles.sub, { flex: 1, fontWeight: '600' }]} maxFontSizeMultiplier={1.4}>{t('up_next', { n: status.next.length })}</Text>
             <Pressable
               onPress={() => {
                 tick();
@@ -252,7 +253,7 @@ export function PlayingTab({ s, status, run, goSend, onError }: Props) {
               accessibilityRole="button"
               style={styles.nextBtn}
             >
-              <Text style={styles.clear} maxFontSizeMultiplier={1.4}>Sırayı temizle</Text>
+              <Text style={styles.clear} maxFontSizeMultiplier={1.4}>{t('queue_clear')}</Text>
             </Pressable>
           </View>
           <ScrollView style={{ flex: 1 }}>
@@ -264,7 +265,7 @@ export function PlayingTab({ s, status, run, goSend, onError }: Props) {
                     run(k => playQueued(k, q.position));
                   }}
                   accessibilityRole="button"
-                  accessibilityLabel={`${q.label} şimdi oynat`}
+                  accessibilityLabel={t('play_now', { what: q.label })}
                   style={({ pressed }) => [styles.nextItem, pressed && { backgroundColor: c.keyHi }]}
                 >
                   <Ionicons name="play-outline" size={18} color={c.led} />
@@ -279,7 +280,7 @@ export function PlayingTab({ s, status, run, goSend, onError }: Props) {
                   }}
                   hitSlop={4}
                   accessibilityRole="button"
-                  accessibilityLabel={`${q.label} sıradan çıkar`}
+                  accessibilityLabel={t('queue_remove', { what: q.label })}
                   style={styles.nextBtn}
                 >
                   <Ionicons name="close" size={20} color={c.muted} />
@@ -294,8 +295,8 @@ export function PlayingTab({ s, status, run, goSend, onError }: Props) {
 }
 
 const nameOf = (tracks: { index: number; language: string; name: string }[], index: number | null) => {
-  const t = tracks.find(x => x.index === index);
-  return t ? langName(t.language) || t.name : '';
+  const track = tracks.find(x => x.index === index);
+  return track ? langName(track.language) || track.name : '';
 };
 
 const styles = StyleSheet.create({

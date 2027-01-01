@@ -10,6 +10,7 @@ import { tick } from './feedback';
 import { Key } from './Key';
 import { useKeyboardVisible } from './keyboard';
 import { Dir, TouchPad } from './TouchPad';
+import { t } from '../i18n';
 
 type Mode = 'pad' | 'keys';
 const MOVE: Record<Dir, (s: KodiSettings) => Promise<unknown>> = {
@@ -32,11 +33,11 @@ export function RemoteTab({ run, onSendLink }: Props) {
   const onSelect = () => run(remote.select);
   const [text, setText] = useState('');
   const type = () => {
-    const t = text.trim();
-    if (!t) return;
+    const typed = text.trim();
+    if (!typed) return;
     tick();
-    if (onSendLink && isLink(t)) onSendLink(t);
-    else run(k => sendText(k, t));
+    if (onSendLink && isLink(typed)) onSendLink(typed);
+    else run(k => sendText(k, typed));
     setText(''); // the phone's keyboard stays up for the next text
   };
 
@@ -45,8 +46,8 @@ export function RemoteTab({ run, onSendLink }: Props) {
       <View style={styles.seg} accessibilityRole="tablist">
         {(
           [
-            ['pad', 'Dokunmatik'],
-            ['keys', 'Tuşlar'],
+            ['pad', t('mode_pad')],
+            ['keys', t('mode_keys')],
           ] as const
         ).map(([m, label]) => (
           <Pressable
@@ -67,12 +68,12 @@ export function RemoteTab({ run, onSendLink }: Props) {
       {mode === 'pad' ? <TouchPad onMove={onMove} onSelect={onSelect} /> : <DPad onMove={onMove} onSelect={onSelect} />}
 
       <View style={styles.keys}>
-        <Key icon="arrow-undo" label="Geri" onPress={() => run(remote.back)} />
-        <Key icon="home-outline" label="Ana menü" onPress={() => run(remote.home)} />
-        <Key icon="menu" label="Menü" onPress={() => run(remote.menu)} />
-        <Key icon="information-circle-outline" label="Bilgi" onPress={() => run(remote.info)} />
-        <Key icon="volume-low" label="Sesi kıs" onPress={() => run(remote.volDown)} />
-        <Key icon="volume-high" label="Sesi aç" onPress={() => run(remote.volUp)} />
+        <Key icon="arrow-undo" label={t('back')} onPress={() => run(remote.back)} />
+        <Key icon="home-outline" label={t('home')} onPress={() => run(remote.home)} />
+        <Key icon="menu" label={t('menu')} onPress={() => run(remote.menu)} />
+        <Key icon="information-circle-outline" label={t('info')} onPress={() => run(remote.info)} />
+        <Key icon="volume-low" label={t('vol_down')} onPress={() => run(remote.volDown)} />
+        <Key icon="volume-high" label={t('vol_up')} onPress={() => run(remote.volUp)} />
       </View>
 
       {/* Kodi's search or keyboard box: type here instead of letter by letter */}
@@ -81,20 +82,20 @@ export function RemoteTab({ run, onSendLink }: Props) {
           value={text}
           onChangeText={setText}
           onSubmitEditing={type}
-          placeholder="Kodi'ye yazı gönder (arama, klavye)"
+          placeholder={t('type_ph')}
           placeholderTextColor={c.muted}
           returnKeyType="send"
           submitBehavior="submit"
           autoCorrect={false}
-          accessibilityLabel="Kodi'ye gönderilecek yazı"
+          accessibilityLabel={t('type_label')}
           maxFontSizeMultiplier={1.4}
           style={styles.typeInput}
         />
-        <Pressable onPress={type} accessibilityRole="button" accessibilityLabel={onSendLink && isLink(text) ? "Videoyu Kodi'de aç" : 'Yazıyı gönder'} style={styles.typeBtn}>
+        <Pressable onPress={type} accessibilityRole="button" accessibilityLabel={t(onSendLink && isLink(text) ? 'type_play' : 'type_send')} style={styles.typeBtn}>
           <Ionicons name={onSendLink && isLink(text) ? 'play' : 'send'} size={20} color={c.led} />
         </Pressable>
         {typing ? (
-          <Pressable onPress={() => Keyboard.dismiss()} accessibilityRole="button" accessibilityLabel="Klavyeyi kapat" style={styles.typeBtn}>
+          <Pressable onPress={() => Keyboard.dismiss()} accessibilityRole="button" accessibilityLabel={t('keyboard_close')} style={styles.typeBtn}>
             <Ionicons name="chevron-down" size={22} color={c.muted} />
           </Pressable>
         ) : null}

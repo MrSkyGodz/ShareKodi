@@ -5,6 +5,7 @@
 import { fetch as streamFetch } from 'expo/fetch';
 import * as core from './findsCore';
 import { playlistKindOf, sizeReadable, streamHead, videoSize } from './videosize';
+import { Key, t } from '../i18n';
 
 // Ad detection, ranking, merging and short names are in finds.js, shared with the extension.
 export const SUBTITLE = 'Altyazı';
@@ -98,10 +99,21 @@ export function autoPick(list: Found[], helper: boolean, now: number): Found | n
 
 // The list rows read as the extension's popup does: how it was found, and the address
 // shortened so the file name stays visible ("cdn.x.net/…/1080p.mp4").
-const HOW: Record<string, string> = { 'bellek listesi': 'bellek' };
-export const howLabel = (f: Found) => HOW[f.how] ?? f.how;
+// kind and how stay as found (they are compared and stored); only what is shown is translated.
+const HOW: Record<string, Key> = {
+  ağ: 'how_net',
+  istek: 'how_request',
+  'gizli liste': 'how_hidden',
+  'api yanıtı': 'how_api',
+  oynatıcı: 'how_player',
+  'sayfa kodu': 'how_code',
+  'bellek listesi': 'how_memory',
+  liste: 'how_playlist',
+};
+export const howLabel = (f: Found) => (HOW[f.how] ? t(HOW[f.how]) : f.how);
+export const kindLabel = (kind: Kind) => (kind === 'Dosya' ? t('kind_file') : kind === SUBTITLE ? t('kind_subtitle') : kind);
 
-export const shortUrl = (url: string): string => (url.startsWith('blob:') ? 'Bellekteki liste' : core.shortUrl(url));
+export const shortUrl = (url: string): string => (url.startsWith('blob:') ? t('memory_list') : core.shortUrl(url));
 
 // Reads bytes of a find the way the page would, outside the page (no CORS).
 function rangeReader(f: Found) {
@@ -159,7 +171,7 @@ export const quality = (f: Found): string => core.quality(f.note);
 
 export function describe(f: Found): string {
   const q = quality(f);
-  if (f.url.startsWith('blob:')) return ['Bellekteki liste', q].filter(Boolean).join(' · ');
+  if (f.url.startsWith('blob:')) return [t('memory_list'), q].filter(Boolean).join(' · ');
   try {
     const u = new URL(f.url);
     const name = decodeURIComponent(u.pathname.split('/').filter(Boolean).pop() || '');

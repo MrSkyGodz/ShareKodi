@@ -3,6 +3,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { c } from '../theme';
 import { tick } from './feedback';
+import { t } from '../i18n';
 
 export type Option<T> = { value: T; label: string; detail?: string };
 
@@ -23,11 +24,11 @@ export function Picker<T>({
   const insets = useSafeAreaInsets();
   return (
     <Modal transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Kapat" />
+      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel={t('close')} />
       <View style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]}>
         <View style={styles.head}>
           <Text style={styles.title}>{title}</Text>
-          <Pressable onPress={onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Kapat" style={styles.close}>
+          <Pressable onPress={onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('close')} style={styles.close}>
             <Ionicons name="close" size={24} color={c.muted} />
           </Pressable>
         </View>

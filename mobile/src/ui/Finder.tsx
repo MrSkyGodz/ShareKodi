@@ -4,13 +4,14 @@ import { ActivityIndicator, BackHandler, Pressable, ScrollView, StyleSheet, Text
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
 import { HOOK_JS } from '../finder/hookSource';
-import { Found, SUBTITLE, addFound, autoPick, describe, howLabel, parseFound, quality, readFileNote, shortUrl, ranked, subtitles } from '../finder/finds';
+import { Found, SUBTITLE, addFound, autoPick, describe, howLabel, kindLabel, parseFound, quality, readFileNote, shortUrl, ranked, subtitles } from '../finder/finds';
 import { noteBrowsed, saveFavorite, useFavorites } from '../favorites';
 import { saveVisit } from '../history';
 import { HelperStatus, helperStatus, playFound } from '../finder/play';
 import { KodiSettings } from '../kodi';
 import { c } from '../theme';
 import { tick } from './feedback';
+import { t } from '../i18n';
 
 // The page is first searched hidden; once what it plays has settled, or after a while
 // with nothing, the page is shown with the list, and the user picks what goes to Kodi.
@@ -127,8 +128,8 @@ export function Finder({ s, url, onSent, onHide, showSignal, onVisible, open }: 
     setQueued('');
     try {
       await playFound(s, f, subtitles(finds), title, queue);
-      if (queue) setQueued(`Sıraya eklendi: ${describe(f)}`);
-      else onSent(`Kodi'de açıldı: ${describe(f)}`);
+      if (queue) setQueued(t('queued_find', { what: describe(f) }));
+      else onSent(t('opened_find', { what: describe(f) }));
     } catch (e: any) {
       setError(e.message);
       show();
@@ -217,7 +218,7 @@ export function Finder({ s, url, onSent, onHide, showSignal, onVisible, open }: 
       <SafeAreaView style={{ flex: 1 }} edges={['top', 'bottom', 'left', 'right']}>
         {hidden ? null : (
           <View style={styles.bar}>
-            <Pressable onPress={onHide} hitSlop={8} accessibilityRole="button" accessibilityLabel="Tarayıcıyı alta indir" style={styles.icon}>
+            <Pressable onPress={onHide} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('browser_down')} style={styles.icon}>
               <Ionicons name="chevron-down" size={26} color={c.ink} />
             </Pressable>
             <Text style={styles.host} numberOfLines={1}>
@@ -236,7 +237,7 @@ export function Finder({ s, url, onSent, onHide, showSignal, onVisible, open }: 
               }}
               hitSlop={8}
               accessibilityRole="button"
-              accessibilityLabel={favorite ? 'Favorilerde' : 'Favorilere ekle'}
+              accessibilityLabel={t(favorite ? 'fav_added' : 'fav_add')}
               style={styles.icon}
             >
               <Ionicons name={favorite ? 'star' : 'star-outline'} size={24} color={favorite ? c.led : c.ink} />
@@ -245,12 +246,12 @@ export function Finder({ s, url, onSent, onHide, showSignal, onVisible, open }: 
               onPress={back}
               hitSlop={8}
               accessibilityRole="button"
-              accessibilityLabel="Geri"
+              accessibilityLabel={t('back')}
               style={styles.icon}
             >
               <Ionicons name="arrow-back" size={24} color={c.ink} />
             </Pressable>
-            <Pressable onPress={() => web.current?.reload()} hitSlop={8} accessibilityRole="button" accessibilityLabel="Yenile" style={styles.icon}>
+            <Pressable onPress={() => web.current?.reload()} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('reload')} style={styles.icon}>
               <Ionicons name="refresh" size={24} color={c.ink} />
             </Pressable>
           </View>
@@ -306,18 +307,18 @@ export function Finder({ s, url, onSent, onHide, showSignal, onVisible, open }: 
               }}
               accessibilityRole="button"
               accessibilityState={{ expanded: !folded }}
-              accessibilityLabel={folded ? 'Bulunan videoları göster' : 'Bulunan videoları gizle'}
+              accessibilityLabel={t(folded ? 'finds_show' : 'finds_hide')}
               style={styles.fold}
             >
               <Text style={[styles.label, { flex: 1, marginBottom: 0 }]}>
-                {list.length ? `Bulunan videolar (${list.length})${folded ? '' : ' — göndermek için dokun'}` : 'Bulunan videolar'}
+                {list.length ? t(folded ? 'finds_count' : 'finds_count_tap', { n: list.length }) : t('finds')}
               </Text>
               <Ionicons name={folded ? 'chevron-up' : 'chevron-down'} size={20} color={c.muted} />
             </Pressable>
             {folded ? null : busy ? (
               <View style={styles.row}>
                 <ActivityIndicator color={c.led} />
-                <Text style={styles.text}>{"Kodi'ye gönderiliyor…"}</Text>
+                <Text style={styles.text}>{t('finds_sending')}</Text>
               </View>
             ) : list.length ? (
               <ScrollView style={{ maxHeight: 220 }}>
@@ -329,12 +330,12 @@ export function Finder({ s, url, onSent, onHide, showSignal, onVisible, open }: 
                       send(f);
                     }}
                     accessibilityRole="button"
-                    accessibilityLabel={`${f.kind} ${describe(f)} Kodi'ye gönder`}
+                    accessibilityLabel={t('send_find', { what: `${kindLabel(f.kind)} ${describe(f)}` })}
                     style={({ pressed }) => [styles.item, pressed && { backgroundColor: c.keyHi }]}
                   >
                     <View style={styles.itemBody}>
                       <View style={styles.chips}>
-                        <Text style={[styles.badge, f.ad && styles.badgeAd]}>{f.ad ? 'Reklam?' : f.kind}</Text>
+                        <Text style={[styles.badge, f.ad && styles.badgeAd]}>{f.ad ? t('ad') : kindLabel(f.kind)}</Text>
                         {quality(f) ? <Text style={styles.chip}>{quality(f)}</Text> : null}
                         {f.referer && f.referer !== current ? <Text style={styles.chip}>iframe</Text> : null}
                         {f.how ? <Text style={styles.chip}>{howLabel(f)}</Text> : null}
@@ -350,7 +351,7 @@ export function Finder({ s, url, onSent, onHide, showSignal, onVisible, open }: 
                       }}
                       hitSlop={4}
                       accessibilityRole="button"
-                      accessibilityLabel={`${describe(f)} sıraya ekle`}
+                      accessibilityLabel={t('queue_find', { what: describe(f) })}
                       style={({ pressed }) => [styles.queue, pressed && { backgroundColor: c.keyHi }]}
                     >
                       <Ionicons name="list-outline" size={20} color={c.led} />
@@ -361,7 +362,7 @@ export function Finder({ s, url, onSent, onHide, showSignal, onVisible, open }: 
               </ScrollView>
             ) : (
               <Text style={styles.text}>
-                {'Henüz video bulunamadı. Reklamı kapatıp videoyu oynatın; gerekiyorsa giriş yapın. Bulunanlar burada görünür.'}
+                {t('finds_none')}
               </Text>
             )}
             {error ? <Text style={[styles.text, { color: c.bad }]}>{error}</Text> : null}
@@ -386,9 +387,9 @@ export function BrowserBar({ url, onOpen, onClose }: { url: string; onOpen: () =
         {label}
       </Text>
       <Pressable onPress={onOpen} accessibilityRole="button" hitSlop={8} style={styles.statusBtn}>
-        <Text style={styles.statusBtnText}>Tarayıcıya dön</Text>
+        <Text style={styles.statusBtnText}>{t('browser_return')}</Text>
       </Pressable>
-      <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Tarayıcıyı kapat" hitSlop={8} style={styles.icon}>
+      <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel={t('browser_close')} hitSlop={8} style={styles.icon}>
         <Ionicons name="close" size={22} color={c.muted} />
       </Pressable>
     </View>
@@ -401,11 +402,11 @@ export function FinderStatus({ onShow, onCancel }: { onShow: () => void; onCance
   return (
     <View style={styles.status} accessibilityLiveRegion="polite">
       <ActivityIndicator color={c.led} />
-      <Text style={[styles.text, { flex: 1 }]}>Sayfada video aranıyor…</Text>
+      <Text style={[styles.text, { flex: 1 }]}>{t('searching_page')}</Text>
       <Pressable onPress={onShow} accessibilityRole="button" hitSlop={8} style={styles.statusBtn}>
-        <Text style={styles.statusBtnText}>Sayfayı aç</Text>
+        <Text style={styles.statusBtnText}>{t('page_open')}</Text>
       </Pressable>
-      <Pressable onPress={onCancel} accessibilityRole="button" accessibilityLabel="Aramayı durdur" hitSlop={8} style={styles.icon}>
+      <Pressable onPress={onCancel} accessibilityRole="button" accessibilityLabel={t('search_stop')} hitSlop={8} style={styles.icon}>
         <Ionicons name="close" size={22} color={c.muted} />
       </Pressable>
     </View>

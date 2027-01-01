@@ -23,13 +23,14 @@ import { PlayingTab } from './src/ui/PlayingTab';
 import { RemoteTab } from './src/ui/RemoteTab';
 import { SendTab } from './src/ui/SendTab';
 import { SettingsScreen } from './src/ui/SettingsScreen';
+import { t } from './src/i18n';
 
 type Tab = 'playing' | 'remote' | 'send' | 'history';
 const TABS: { id: Tab; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
-  { id: 'playing', label: 'Oynatılan', icon: 'play-circle-outline' },
-  { id: 'remote', label: 'Kumanda', icon: 'radio-button-on-outline' },
-  { id: 'send', label: 'Gönder', icon: 'paper-plane-outline' },
-  { id: 'history', label: 'Geçmiş', icon: 'time-outline' },
+  { id: 'playing', label: t('tab_playing'), icon: 'play-circle-outline' },
+  { id: 'remote', label: t('tab_remote'), icon: 'radio-button-on-outline' },
+  { id: 'send', label: t('tab_send'), icon: 'paper-plane-outline' },
+  { id: 'history', label: t('tab_history'), icon: 'time-outline' },
 ];
 const POLL_MS = 1500;
 
@@ -93,8 +94,8 @@ export default function App() {
 
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(''), 3500);
-    return () => clearTimeout(t);
+    const id = setTimeout(() => setToast(''), 3500);
+    return () => clearTimeout(id);
   }, [toast]);
 
   const run = (fn: (s: KodiSettings) => Promise<unknown>) => {
@@ -105,7 +106,7 @@ export default function App() {
 
   // A page to search for its video, or (a favourite) to browse right away.
   const openPage = (url: string, shown = false) => {
-    setSendNote({ kind: 'idle', text: 'Sayfada video aranıyor…' });
+    setSendNote({ kind: 'idle', text: t('searching_page') });
     setPageShown(false);
     setShowSignal(shown ? 1 : 0);
     setBrowserOpen(true);
@@ -115,7 +116,7 @@ export default function App() {
   const send = async (raw: string) => {
     if (blockedLink(raw)) {
       setTab('send');
-      setSendNote({ kind: 'err', text: 'Güvenlik için açılmadı: eklenti (plugin://) bağlantılarından yalnızca YouTube kabul edilir.' });
+      setSendNote({ kind: 'err', text: t('blocked_plugin') });
       return;
     }
     const r = resolveLink(raw);
@@ -123,13 +124,13 @@ export default function App() {
       const url = pageUrl(raw);
       setTab('send');
       if (!url) {
-        setSendNote({ kind: 'err', text: 'Bağlantı bulunamadı. http:// ya da https:// ile başlayan bir adres girin.' });
+        setSendNote({ kind: 'err', text: t('link_not_found') });
         return;
       }
       openPage(url);
       return;
     }
-    setSendNote({ kind: 'idle', text: 'Gönderiliyor…' });
+    setSendNote({ kind: 'idle', text: t('sending') });
     try {
       // A direct video link goes the way a found video does: through the helper when there is one.
       // One with Kodi's own "|Header=value" tail is left as it is.
@@ -137,7 +138,7 @@ export default function App() {
       if (direct) await playFound(settings, direct, []);
       else await openVideo(settings, r.file);
       saveVisit({ id: Date.now(), page: raw.trim(), title: r.label, at: Date.now(), items: [] });
-      setSendNote({ kind: 'ok', text: `${r.label} Kodi'de açıldı.` });
+      setSendNote({ kind: 'ok', text: t('opened_named', { what: r.label }) });
       setLink('');
       setTab('playing');
       setTimeout(refresh, 800);
@@ -189,17 +190,17 @@ export default function App() {
   });
   useEffect(() => {
     if (!shared) return;
-    const t = setTimeout(() => takeShared(shared), 0);
-    return () => clearTimeout(t);
+    const id = setTimeout(() => takeShared(shared), 0);
+    return () => clearTimeout(id);
   }, [shared]);
 
   const chipText = !settings.host
-    ? 'Kodi ayarlanmadı'
+    ? t('conn_unset')
     : online == null
-      ? 'Bağlanıyor…'
+      ? t('conn_connecting')
       : online
         ? kodiName(settings)
-        : "Kodi'ye ulaşılamıyor";
+        : t('conn_unreachable');
   const many = kodis.length > 1;
 
   return (
@@ -211,9 +212,9 @@ export default function App() {
           <View style={styles.header}>
             {showSettings ? (
               <>
-                <Text style={styles.headTitle}>Ayarlar</Text>
+                <Text style={styles.headTitle}>{t('settings')}</Text>
                 {settings.host ? (
-                  <Pressable onPress={() => setSettingsOpen(false)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Ayarları kapat" style={styles.iconBtn}>
+                  <Pressable onPress={() => setSettingsOpen(false)} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('settings_close')} style={styles.iconBtn}>
                     <Ionicons name="close" size={26} color={c.ink} />
                   </Pressable>
                 ) : null}
@@ -223,7 +224,7 @@ export default function App() {
                 <Pressable
                   onPress={() => (many ? setSwitching(true) : setSettingsOpen(true))}
                   accessibilityRole="button"
-                  accessibilityLabel={`Bağlı Kodi: ${chipText}. ${many ? 'Kodi değiştir' : 'Ayarları aç'}`}
+                  accessibilityLabel={t('chip_label', { name: chipText, action: t(many ? 'kodi_switch' : 'settings_open') })}
                   style={({ pressed }) => [styles.chip, pressed && { backgroundColor: c.keyHi }]}
                 >
                   <View style={[styles.dot, { backgroundColor: online == null ? c.edge : online ? c.good : c.bad }]} />
@@ -232,7 +233,7 @@ export default function App() {
                   </Text>
                   {many ? <Ionicons name="chevron-down" size={16} color={c.muted} /> : null}
                 </Pressable>
-                <Pressable onPress={() => setSettingsOpen(true)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Ayarlar" style={styles.iconBtn}>
+                <Pressable onPress={() => setSettingsOpen(true)} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('settings')} style={styles.iconBtn}>
                   <Ionicons name="settings-outline" size={24} color={c.muted} />
                 </Pressable>
               </>
@@ -292,7 +293,7 @@ export default function App() {
           ) : null}
           {switching ? (
             <Picker<string>
-              title="Kodi seç"
+              title={t('kodi_choose')}
               value={settings.id}
               options={kodis.map(k => ({ value: k.id, label: kodiName(k), detail: `${k.host}:${k.port}` }))}
               onPick={switchKodi}
@@ -303,23 +304,23 @@ export default function App() {
           {/* tabs */}
           {showSettings || keyboard ? null : (
             <View style={styles.tabs} accessibilityRole="tablist">
-              {TABS.map(t => {
-                const on = tab === t.id;
+              {TABS.map(item => {
+                const on = tab === item.id;
                 return (
                   <Pressable
-                    key={t.id}
+                    key={item.id}
                     onPress={() => {
                       tick();
-                      setTab(t.id);
+                      setTab(item.id);
                     }}
                     accessibilityRole="tab"
                     accessibilityState={{ selected: on }}
-                    accessibilityLabel={t.label}
+                    accessibilityLabel={item.label}
                     style={[styles.tab, on && styles.tabOn]}
                   >
-                    <Ionicons name={t.icon} size={24} color={on ? c.led : c.muted} />
+                    <Ionicons name={item.icon} size={24} color={on ? c.led : c.muted} />
                     <Text style={[styles.tabText, on && { color: c.led }]} maxFontSizeMultiplier={1.3}>
-                      {t.label}
+                      {item.label}
                     </Text>
                   </Pressable>
                 );
