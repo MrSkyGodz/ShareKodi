@@ -399,7 +399,7 @@ async function resolve(info, tab, helper) {
 // For sites behind a login: the browser's cookies for the video URL, so Kodi can
 // fetch it as the signed-in user. Only when the user turned it on in the options.
 async function cookieHeader(url) {
-  const { sendCookies } = await chrome.storage.sync.get({ sendCookies: true });
+  const { sendCookies } = await chrome.storage.sync.get({ sendCookies: false });
   if (!sendCookies) return '';
   const cookies = await chrome.cookies.getAll({ url }).catch(() => []);
   return cookies.map(c => `${c.name}=${c.value}`).join('; ');
