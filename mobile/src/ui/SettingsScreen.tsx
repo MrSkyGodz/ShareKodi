@@ -79,8 +79,8 @@ export function SettingsScreen({
       n
         ? ''
         : "Kodi bulunamadı. Kodi açık ve bu telefonla aynı ağda mı? Kodi'de Ayarlar → Hizmetler → Kontrol: " +
-            `önce bir şifre belirleyin (kullanıcı adı: kodi), sonra ${HTTP_SETTING} ve ${OTHERS_SETTING} seçeneklerini açın. ` +
-            `İkincisi kapalıysa Kodi yalnızca ${port} portunda aranır: Kodi'nin web portu farklıysa yukarıya yazıp tekrar ara ya da adresi elle gir.`,
+            `önce bir şifre belirleyin (kullanıcı adı: kodi), sonra ${HTTP_SETTING} seçeneğini açın. ` +
+            `Kodi ${port} portunda aranır: Kodi'nin web portu farklıysa yukarıya yazıp tekrar ara ya da adresi elle gir.`,
     );
   };
 
@@ -264,8 +264,8 @@ export function SettingsScreen({
       ) : null}
 
       <Text style={[ui.help, { paddingHorizontal: 4 }]}>
-        {`Kodi'de: Ayarlar → Hizmetler → Kontrol → şifre belirleyin (kullanıcı adı: kodi), ${HTTP_SETTING} ve ${OTHERS_SETTING}. ` +
-          'Tarama sırasında şifre gönderilmez.'}
+        {`Kodi'de: Ayarlar → Hizmetler → Kontrol → şifre belirleyin (kullanıcı adı: kodi) ve ${HTTP_SETTING}. ` +
+          `Tarama sırasında şifre gönderilmez. ${OTHERS_SETTING} gerekmez: açıkken ağdaki her cihaz Kodi'yi şifresiz kontrol edebilir.`}
       </Text>
     </ScrollView>
   );
