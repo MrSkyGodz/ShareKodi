@@ -316,13 +316,27 @@ function historyRow(visit, m) {
   return li;
 }
 
+let historyData = {};
+
 async function loadHistory() {
   const res = await msg({ type: 'history' });
-  const { hours = 24, visits = [] } = res.ok ? res.result : {};
+  historyData = res.ok ? res.result : {};
+  renderHistory();
+}
+
+// "İ", "I" and "ı" all match "i", in Turkish titles and in addresses alike.
+const fold = s => String(s || '').toLocaleLowerCase('tr').replace(/ı/g, 'i');
+
+function renderHistory() {
+  const { hours = 24, visits = [] } = historyData;
+  const q = fold($('histSearch').value.trim());
+  const has = s => fold(s).includes(q);
   const groups = [];
   let lastDay = '';
   for (const v of visits) {
-    const videos = v.items.filter(m => m.kind !== 'Altyazı');
+    const all = v.items.filter(m => m.kind !== 'Altyazı');
+    // a match in the page keeps all its videos, otherwise only the matching addresses
+    const videos = !q || has(v.title) || has(v.page) ? all : all.filter(m => has(m.url));
     if (!videos.length) continue;
     const day = dayLabel(v.first);
     if (day !== lastDay) {
@@ -345,7 +359,7 @@ async function loadHistory() {
     title.textContent = v.title || hostOf(v.page) || v.page;
     title.title = v.page;
     head.append(time, title);
-    const subs = v.items.length - videos.length;
+    const subs = v.items.length - all.length;
     if (subs) head.append(chip(t('n_subs', { n: subs })));
     const ul = document.createElement('ul');
     ul.className = 'media';
@@ -355,8 +369,10 @@ async function loadHistory() {
   }
   $('histGroups').replaceChildren(...groups);
   $('histEmpty').hidden = groups.length > 0;
-  $('histEmptyTitle').textContent = t(hours ? 'hist_empty_title' : 'hist_off_title');
-  $('histEmptyBody').textContent = t(hours ? 'hist_empty_body' : 'hist_off_body');
+  $('histSearch').hidden = !visits.length;
+  const noMatch = q && visits.length;
+  $('histEmptyTitle').textContent = t(noMatch ? 'hist_no_match' : hours ? 'hist_empty_title' : 'hist_off_title');
+  $('histEmptyBody').textContent = noMatch ? '' : t(hours ? 'hist_empty_body' : 'hist_off_body');
 }
 
 // ---------------------------------------------------------------- remote
@@ -402,7 +418,21 @@ async function queueAct(m) {
   upNextKey = '';
   refreshUpNext();
 }
-$('queueClear').onclick = () => queueAct({ type: 'queueClear' });
+let clearArmed = null;
+function disarmClear() {
+  clearTimeout(clearArmed);
+  clearArmed = null;
+  $('queueClear').textContent = t('queue_clear');
+}
+$('queueClear').onclick = () => {
+  if (!clearArmed) {
+    clearArmed = setTimeout(disarmClear, 3000);
+    $('queueClear').textContent = t('queue_clear_confirm');
+    return;
+  }
+  disarmClear();
+  queueAct({ type: 'queueClear' });
+};
 
 function renderIdle(offline) {
   player = null;
@@ -422,13 +452,15 @@ function renderIdle(offline) {
   $('subName').textContent = $('audioName').textContent = '–';
 }
 
+let volHeld = false;
 function renderVolume(app) {
   if (!app) return;
-  $('volFill').style.width = (app.volume ?? 0) + '%';
-  $('volNum').textContent = app.muted ? '0' : String(app.volume ?? '–');
-  document.querySelector('.vol').classList.toggle('muted', !!app.muted);
+  if (!volHeld) { // not under the user's pointer
+    $('vol').value = app.volume ?? 0;
+    $('volNum').textContent = app.muted ? '0' : String(app.volume ?? '–');
+  }
+  $('vol').classList.toggle('muted', !!app.muted);
   document.querySelector('[data-act="mute"]').setAttribute('aria-pressed', String(!!app.muted));
-  document.querySelector('.vol').setAttribute('aria-valuenow', String(app.volume ?? 0));
 }
 
 function safeDecode(s) {
@@ -507,6 +539,19 @@ async function cycleSubtitle() {
   }
 }
 
+const executeAction = action => player != null && rpc('Input.ExecuteAction', { action });
+
+// SetTempo keeps the sound, but Kodi ignores it without a word unless "Sync playback to
+// display" is on; then only 1x and 2x (as plain play speeds, no sound at 2x) work.
+async function setSpeed(value) {
+  if (player == null) { setStatus(t('nothing_playing')); return; }
+  const sync = (await rpc('Settings.GetSettingValue', { setting: 'videoplayer.usedisplayasclock' }).catch(() => null))?.value;
+  if (sync === true) await rpc('Player.SetTempo', { playerid: player, tempo: value });
+  else if (value === 1 || value === 2) await rpc('Player.SetSpeed', { playerid: player, speed: value });
+  else throw new Error(t('speed_unsupported'));
+  setStatus(t('speed_set', { v: value }), 'ok');
+}
+
 const ACTIONS = {
   playpause: () => player == null ? rpc('Input.Select') : rpc('Player.PlayPause', { playerid: player }),
   stop: () => player != null && rpc('Player.Stop', { playerid: player }),
@@ -515,6 +560,10 @@ const ACTIONS = {
   mute: () => rpc('Application.SetMute', { mute: 'toggle' }),
   volup: () => rpc('Application.SetVolume', { volume: 'increment' }),
   voldown: () => rpc('Application.SetVolume', { volume: 'decrement' }),
+  chprev: () => executeAction('chapterorbigstepback'),
+  chnext: () => executeAction('chapterorbigstepforward'),
+  back600: () => executeAction('bigstepback'),
+  fwd600: () => executeAction('bigstepforward'),
   sub: cycleSubtitle,
   audio: () => {
     if (player == null) return;
@@ -659,6 +708,21 @@ function wireRemote() {
     setStatus(t('copied'), 'ok');
   };
 
+  // Kodi doesn't report the tempo, so the picker only sends: it goes back to its label.
+  $('speed').onchange = () => {
+    const value = Number($('speed').value);
+    $('speed').value = '';
+    $('speed').blur();
+    run(() => setSpeed(value));
+  };
+
+  const vol = $('vol');
+  const release = () => setTimeout(() => { volHeld = false; vol.blur(); }, 0);
+  vol.onpointerdown = () => { volHeld = true; };
+  vol.onpointerup = vol.onpointercancel = release;
+  vol.oninput = () => { $('volNum').textContent = vol.value; };
+  vol.onchange = () => run(() => rpc('Application.SetVolume', { volume: Number(vol.value) }));
+
   // Typing box: text goes to Kodi's open keyboard; a link plays the video.
   const box = $('typeText');
   const updateMode = () => {
@@ -733,7 +797,9 @@ function wireRemote() {
       else if (e.key === 'ArrowUp') { e.preventDefault(); opts[Math.max(i - 1, 0)]?.focus(); }
       return;
     }
-    if (e.target.matches('input, textarea, select') || e.ctrlKey || e.metaKey || e.altKey) return;
+    // the speed list keeps focus when closed without a pick: after a mouse click it must not eat keys
+    const typing = e.target.matches('input, textarea, select') && !(e.target.id === 'speed' && !tabbed);
+    if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
     const fn = KEYS[e.key];
     if (!fn) return;
     // Enter/space on a button reached with Tab already clicks it; don't send twice.
@@ -770,6 +836,7 @@ async function init() {
   $('tabVideos').onclick = () => showTab('videos');
   $('tabRemote').onclick = () => showTab('remote');
   $('tabHistory').onclick = () => showTab('history');
+  $('histSearch').oninput = renderHistory;
   wireLive();
   wireRemote();
 

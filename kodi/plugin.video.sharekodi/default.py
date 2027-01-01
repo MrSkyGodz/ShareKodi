@@ -20,9 +20,9 @@ MIME = {'hls': 'application/vnd.apple.mpegurl', 'dash': 'application/dash+xml'}
 # Notifications follow Kodi's interface language: Turkish, otherwise English.
 TEXTS = {
     'tr': {'no_item': 'Video bilgisi alınamadı', 'no_service': 'ShareKodi servisi çalışmıyor',
-           'how': "Bu eklenti kendi başına açılmaz. Videoyu bilgisayardaki tarayıcıda ShareKodi eklentisiyle gönder: videoya sağ tıkla → Kodi'ye gönder."},
+           'how': "Kuruldu. Bu eklenti kendi başına açılmaz: videoyu tarayıcıdaki ShareKodi eklentisiyle (videoya sağ tıkla → Kodi'ye gönder) ya da telefondaki ShareKodi uygulamasıyla gönder."},
     'en': {'no_item': "Couldn't get the video details", 'no_service': "The ShareKodi service isn't running",
-           'how': "This add-on isn't opened on its own. Send a video from your browser with the ShareKodi extension: right-click the video → Send to Kodi."},
+           'how': "Installed. This add-on isn't opened on its own: send a video with the ShareKodi browser extension (right-click the video → Send to Kodi) or the ShareKodi phone app."},
 }
 
 

@@ -46,6 +46,7 @@
 
   <!-- History -->
   <section id="paneHistory" role="tabpanel" aria-labelledby="tabHistory" class="pane videos history" hidden>
+    <input type="search" id="histSearch" class="hist-search" data-i18n-placeholder="hist_search" data-i18n-aria="hist_search">
     <div id="histGroups"></div>
     <div id="histEmpty" class="empty" hidden>
       <p class="empty-title" id="histEmptyTitle"></p>
@@ -81,6 +82,25 @@
       </button>
       <button class="key stop-key" data-act="stop" data-key="X" data-i18n-title="stop" data-i18n-aria="stop">
         <svg viewBox="0 0 24 24" class="fill-icon"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
+      </button>
+    </div>
+
+    <div class="skip">
+      <button class="key" data-act="chprev" data-i18n-title="chprev" data-i18n-aria="chprev">
+        <svg viewBox="0 0 24 24"><path d="M6 5v14M19 5l-9 7 9 7z"/></svg>
+      </button>
+      <button class="key" data-act="back600" data-i18n-title="back600" data-i18n-aria="back600">−10</button>
+      <select class="key" id="speed" data-i18n-aria="speed" data-i18n-title="speed">
+        <option value="" data-i18n="speed" hidden></option>
+        <option value="0.75">0.75×</option>
+        <option value="1">1×</option>
+        <option value="1.25">1.25×</option>
+        <option value="1.5">1.5×</option>
+        <option value="2">2×</option>
+      </select>
+      <button class="key" data-act="fwd600" data-i18n-title="fwd600" data-i18n-aria="fwd600">+10</button>
+      <button class="key" data-act="chnext" data-i18n-title="chnext" data-i18n-aria="chnext">
+        <svg viewBox="0 0 24 24"><path d="M18 5v14M5 5l9 7-9 7z"/></svg>
       </button>
     </div>
 
@@ -131,7 +151,7 @@
         <svg viewBox="0 0 24 24" id="muteIcon"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="wave" d="M16.5 8.5a5 5 0 0 1 0 7"/><path class="cross" d="m16.5 9.5 5 5m0-5-5 5"/></svg>
       </button>
       <button class="key" data-act="voldown" data-key="−" data-i18n-title="voldown" data-i18n-aria="voldown"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
-      <div class="vol" role="meter" data-i18n-aria="volume" aria-valuemin="0" aria-valuemax="100"><span id="volFill"></span></div>
+      <input type="range" class="vol" id="vol" min="0" max="100" data-i18n-aria="volume">
       <span class="vol-num" id="volNum">–</span>
       <button class="key" data-act="volup" data-key="+" data-i18n-title="volup" data-i18n-aria="volup"><svg viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button>
     </div>

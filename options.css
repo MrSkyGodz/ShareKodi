@@ -138,6 +138,8 @@ input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible
 .found .state-ok, .found .state-lock { font-size: 12px; font-weight: 400; }
 .found .state-ok { color: var(--good); }
 .found .state-lock { color: var(--led); }
+.remote-on { display: flex; flex: 1; gap: 8px; }
+.remote-on input { flex: 1; min-width: 0; }
 
 /* ---------- forms ---------- */
 .fields { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px 8px; margin-top: 16px; }

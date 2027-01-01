@@ -74,6 +74,30 @@ async function addMedia(tabId, entry) {
   if ((entry.kind === 'Dosya' || entry.kind === 'HLS') && !entry.note && /^https?:/i.test(entry.url)) readFileSize(tabId, entry.url, entry.referer);
 }
 
+// Pages report addresses, and these reads skip CORS and private-network checks: an address
+// inside the LAN is read only when the page itself is on that same host. Names that merely
+// resolve to a private address are not caught.
+function isPrivateHost(hostname) {
+  const h = hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
+  if (h.includes(':')) return /^(::1?$|::ffff:|f[cd]|fe[89ab])/.test(h);
+  const m = /^(\d+)\.(\d+)\.\d+\.\d+$/.exec(h);
+  if (m) {
+    const a = Number(m[1]), b = Number(m[2]);
+    return a === 0 || a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254);
+  }
+  return !h.includes('.') || /\.(local|localhost)$/.test(h);
+}
+function mayRead(target, page) {
+  try {
+    const host = new URL(target).hostname;
+    return !isPrivateHost(host) || host === new URL(page).hostname;
+  } catch { return false; }
+}
+// The tab's address as the browser knows it, not as the page reports it.
+async function tabUrl(tabId) {
+  return (tabId != null && (await chrome.tabs.get(tabId).catch(() => null))?.url) || '';
+}
+
 // A video file's picture size (1920x1080), read from the start of the file (options page).
 // Video servers often answer only with the page's Referer, which a service worker's fetch
 // cannot send, so a session rule adds it to this extension's own requests to that host.
@@ -93,14 +117,15 @@ async function setSizeReferer(target, referer, id = SIZE_RULE) {
     addRules: [{
       id,
       action: { type: 'modifyHeaders', requestHeaders: [{ header: 'Referer', operation: 'set', value: referer }] },
-      condition: { requestDomains: [new URL(target).hostname], tabIds: [chrome.tabs.TAB_ID_NONE], resourceTypes: ['xmlhttprequest'] }
+      condition: { requestDomains: [new URL(target).hostname], initiatorDomains: [chrome.runtime.id], tabIds: [chrome.tabs.TAB_ID_NONE], resourceTypes: ['xmlhttprequest'] }
     }]
   });
 }
 // Reads bytes of url from the extension with the page's Referer; call clearSizeReferer after.
-function rangeReader(url, referer) {
+function rangeReader(url, referer, page) {
   return async (start, end, from) => {
     const target = from ? new URL(from, url).href : url; // a playlist's segment
+    if (!mayRead(target, page)) return null;
     await setSizeReferer(target, referer);
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 8000);
@@ -113,8 +138,8 @@ function rangeReader(url, referer) {
 }
 const clearSizeReferer = () => chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [SIZE_RULE] }).catch(() => {});
 // A "file" that is in fact a playlist (see playlistKindOf) goes to Kodi as one.
-function realKind(url, referer, kind) {
-  if (kind !== 'Dosya' || !/^https?:/i.test(url)) return Promise.resolve(kind);
+function realKind(url, referer, kind, page) {
+  if (kind !== 'Dosya' || !/^https?:/i.test(url) || !mayRead(url, page)) return Promise.resolve(kind);
   // The first bytes from the stream: a server without lengths is read too; 3 s at most.
   const readHead = async n => {
     await setSizeReferer(url, referer, KIND_RULE);
@@ -139,7 +164,7 @@ async function readFileSizeNow(tabId, url, referer) {
   if (!fileSize) return;
   let size = null;
   try {
-    size = await videoSize(rangeReader(url, referer));
+    size = await videoSize(rangeReader(url, referer, await tabUrl(tabId)));
   } finally {
     await clearSizeReferer();
   }
@@ -429,9 +454,21 @@ function base64(text) {
   return btoa(String.fromCharCode(...new TextEncoder().encode(text)));
 }
 
+// The password stays on this device: older versions kept it in storage.sync.
+async function kodiPass() {
+  const { pass: synced } = await chrome.storage.sync.get('pass');
+  const { pass } = await chrome.storage.local.get('pass');
+  if (synced === undefined) return pass || '';
+  if (pass === undefined) await chrome.storage.local.set({ pass: synced });
+  await chrome.storage.sync.remove('pass');
+  return pass ?? synced;
+}
+kodiPass().catch(() => {});
+
 async function kodiRpc(method, params) {
-  const s = await chrome.storage.sync.get({ host: '', port: 8080, user: 'kodi', pass: '', https: false });
+  const s = await chrome.storage.sync.get({ host: '', port: 8080, user: 'kodi', https: false });
   if (!s.host) throw new Error(t('err_no_host'));
+  s.pass = await kodiPass();
 
   const headers = { 'Content-Type': 'application/json' };
   if (s.user || s.pass) headers.Authorization = 'Basic ' + base64(`${s.user}:${s.pass}`);
@@ -519,6 +556,8 @@ function sameHostOnly(text, url) {
   let host;
   try { host = new URL(url).host; } catch { return false; }
   if (!host) return false;
+  // "//host/..." has no scheme, and "&#47;" can spell one out in a DASH manifest.
+  if (/&#/.test(text) || /(^|[\s"'>=])\/\/[^\/\s]/m.test(text)) return false;
   for (const m of text.matchAll(/https?:\/\/[^\s"'<>]+/gi)) {
     try { if (new URL(m[0]).host !== host) return false; } catch { return false; }
   }
@@ -574,6 +613,10 @@ async function openVideoNow(file, queue, label) {
   // Other add-ons' links (YouTube) are opened directly: adding them to a playlist makes
   // Kodi run the add-on just to list the item, which can hang it. Our helper is fine there.
   const otherPlugin = /^plugin:/i.test(file) && !/^plugin:\/\/plugin\.video\.sharekodi\//i.test(file);
+  if (otherPlugin) {
+    if (queue) throw new Error(t('err_queue_plugin'));
+    return kodiRpc('Player.Open', { item: { file } });
+  }
   // A failed read is not "idle": taking it for one would clear the queue.
   const at = await queuePosition();
   if (at != null) {
@@ -583,7 +626,6 @@ async function openVideoNow(file, queue, label) {
     return kodiRpc('Playlist.Remove', { playlistid: 1, position: at }); // the one it replaced
   }
   try {
-    if (otherPlugin && !queue) return await kodiRpc('Player.Open', { item: { file } });
     await kodiRpc('Playlist.Clear', { playlistid: 1 }); // what is left from an earlier queue has played
     await kodiRpc('Playlist.Add', { playlistid: 1, item: { file } });
     const opened = await kodiRpc('Player.Open', { item: { playlistid: 1, position: 0 } });
@@ -628,7 +670,7 @@ async function playViaHelper(tg) {
   // another site. The helper sends these headers with every segment: no cookies then.
   if (tg.content && headers.Cookie && !sameHostOnly(tg.content, tg.file)) delete headers.Cookie;
 
-  const kind = tg.content ? tg.kind : await realKind(tg.file, tg.referer, tg.kind);
+  const kind = tg.content ? tg.kind : await realKind(tg.file, tg.referer, tg.kind, tg.page ?? await tabUrl(tg.tabId));
   const id = crypto.randomUUID().replace(/-/g, '');
   const data = {
     id,
@@ -805,7 +847,7 @@ chrome.commands?.onCommand.addListener(async (command, tab) => {
 // The remote in the popup may only use these Kodi commands.
 const REMOTE_METHODS = new Set([
   'Input.Up', 'Input.Down', 'Input.Left', 'Input.Right', 'Input.Select', 'Input.Back',
-  'Input.Home', 'Input.ContextMenu', 'Input.Info', 'Input.SendText',
+  'Input.Home', 'Input.ContextMenu', 'Input.Info', 'Input.SendText', 'Player.SetTempo', 'Player.SetSpeed',
   'Player.GetActivePlayers', 'Player.GetItem', 'Player.GetProperties', 'Player.PlayPause',
   'Player.Stop', 'Player.Seek', 'Player.SetSubtitle', 'Player.SetAudioStream',
   'Application.GetProperties', 'Application.SetVolume', 'Application.SetMute',
@@ -814,17 +856,26 @@ const REMOTE_METHODS = new Set([
 
 // The setup wizard on the options page needs a few more commands, each held to
 // exactly what the wizard does with it.
-const SETUP_WINDOWS = new Set(['filemanager', 'addonbrowser', 'systemsettings']);
+const SETUP_WINDOWS = [ // window and the only parameters it may be opened with
+  ['filemanager'], ['systemsettings'],
+  ['addonbrowser', 'addons://install/'], ['addonbrowser', 'addons://repos/'],
+  ['videos', `plugin://${HELPER_ID}/`, 'return']
+].map(w => JSON.stringify(w));
+// The remote's chapter and 10 minute buttons; Input.ExecuteAction can do far more.
+const REMOTE_ACTIONS = new Set(['chapterorbigstepforward', 'chapterorbigstepback', 'bigstepforward', 'bigstepback']);
 const SETUP_ADDONS = new Set([HELPER_ID, 'repository.sharekodi']);
 function setupAllowed(method, p) {
   switch (method) {
     case 'Files.GetSources': return true;
     case 'Addons.GetAddonDetails': return SETUP_ADDONS.has(p.addonid);
     case 'Addons.SetAddonEnabled': return SETUP_ADDONS.has(p.addonid) && p.enabled === true;
-    case 'Settings.GetSettingValue': return p.setting === 'addons.unknownsources';
+    // unknownsources: setup wizard; usedisplayasclock: the remote's speed picker needs it on.
+    case 'Settings.GetSettingValue': return ['addons.unknownsources', 'videoplayer.usedisplayasclock'].includes(p.setting);
     // Kodi itself asks on the TV before turning this on.
     case 'Settings.SetSettingValue': return p.setting === 'addons.unknownsources' && p.value === true;
-    case 'GUI.ActivateWindow': return SETUP_WINDOWS.has(p.window) && p.parameters === undefined;
+    case 'GUI.ActivateWindow': return SETUP_WINDOWS.includes(JSON.stringify([p.window, ...(p.parameters || [])]));
+    case 'GUI.GetProperties': return JSON.stringify(p.properties) === '["currentwindow"]';
+    case 'Addons.GetAddons': return p.type === 'xbmc.python.pluginsource' && p.installed === false;
     default: return false;
   }
 }
@@ -915,8 +966,12 @@ chrome.tabs.onRemoved.addListener(tabId => { if (live.tabId === tabId && live.st
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   (async () => {
     await i18nReady;
+    // Only 'found' comes from content scripts: a taken-over page must not drive the rest.
+    // (The options page runs in a tab too, so the sender's address is what tells them apart.)
+    if (msg.type !== 'found' && !sender.url?.startsWith(chrome.runtime.getURL(''))) throw new Error(t('err_not_allowed'));
     switch (msg.type) {
       case 'rpc':
+        if (msg.method === 'Input.ExecuteAction' && REMOTE_ACTIONS.has(msg.params?.action)) return kodiRpc(msg.method, msg.params);
         if (!REMOTE_METHODS.has(msg.method) && !setupAllowed(msg.method, msg.params || {})) {
           throw new Error(t('err_not_allowed'));
         }
@@ -948,6 +1003,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         tg.queue = !!msg.queue;
         const tab = msg.tabId != null ? await chrome.tabs.get(msg.tabId).catch(() => null) : null;
         tg.queueLabel = queueLabel(tab?.title, entry, tg.label);
+        if (msg.tabId == null) tg.page = tg.file; // typed by the user: their own choice of host
         return playOnKodi(tg);
       }
       case 'upNext': return upNext();
@@ -974,6 +1030,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         tg.subtitles = visit.items.filter(i => i.kind === SUBTITLE);
         tg.queue = !!msg.queue;
         tg.queueLabel = queueLabel(visit.title, entry, tg.label);
+        tg.page = visit.page;
         return playOnKodi(tg);
       }
       case 'historyClear': {
