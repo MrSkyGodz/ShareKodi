@@ -1,6 +1,6 @@
 # Chrome Web Store listing
 
-Upload: `dist/sharekodi-extension-1.1.0.zip` (build with `python tools/build_extension_zip.py`).
+Upload: `dist/sharekodi-extension-1.4.0.zip` (build with `python tools/build_extension_zip.py`; a version tag also attaches it to the GitHub Release).
 
 ## Store listing tab
 
@@ -87,6 +87,7 @@ Send the video playing on the current web page to the user's own Kodi media cent
 - **cookies:** Only when the user turns on "send session cookies" in settings (off by default): passes the site's cookies to Kodi so it can play videos from sites that need a login.
 - **tabCapture:** When the user presses "Show this tab on TV", captures that tab's picture and sound so it can be shown on the user's Kodi. Only the tab the user chose, only until they stop.
 - **offscreen:** Keeps the captured tab's encoder and the connection to the user's Kodi running while sharing (the background service worker may be stopped by the browser). Used only during sharing.
+- **declarativeNetRequestWithHostAccess:** Before sending a video, the extension reads its first few bytes to show its resolution and to tell a playlist from a file. Some video servers answer only when the request carries the page's Referer, which an extension request cannot set itself. A short-lived session rule adds that Referer only to the extension's own request for that one video host (never to pages or other requests) and is removed right after.
 - **clipboardRead:** The paste button in the remote reads the clipboard only when pressed, to put a link or text into the box.
 - **Host permission (<all_urls>):** Videos can be on any site, and embedded players come from other domains, so the extension needs to see media requests and page content on every site. It also needs to reach the user's Kodi, whose address on the local network is entered by the user.
 - **Remote code:** No. All code is in the package.
