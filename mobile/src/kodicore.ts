@@ -14,6 +14,8 @@ const KodiCore = (() => {
   const HELPER_ID = 'plugin.video.sharekodi';
   const SLEEP_HELPER = '1.5.0'; // the first helper with a sleep timer
   const QUEUE_PLUGIN_HELPER = '1.5.1'; // the first helper that queues YouTube links
+  const SUBTITLE_HELPER = '1.5.2'; // the first helper that takes subtitle files
+  const MAX_SUB_BYTES = 1536 * 1024; // as the helper's MAX_SUB_BYTES
   const MAX_SUBS_SENT = 8;
   // Kodi refuses JSON-RPC requests over 64 KB (MAX_HTTP_POST_SIZE); stay well under it.
   const STAGE_LIMIT = 48 * 1024;
@@ -229,6 +231,23 @@ const KodiCore = (() => {
     return file;
   }
 
+  // ---------- subtitle file ----------
+  // A subtitle file from the phone or the computer, added to the video playing now. base64: the
+  // file's bytes, so Kodi detects the character set (Turkish files are often Windows-1254).
+  // Errors carry a code: too_big, nothing_playing, old_helper (the caller words them).
+  const fail = code => Object.assign(new Error(code), { code });
+  async function sendSubtitleFile(env, name, base64) {
+    if (Math.floor(base64.length * 3 / 4) > MAX_SUB_BYTES) throw fail('too_big');
+    const players = await env.rpc('Player.GetActivePlayers');
+    if (!(players || []).some(p => p.type === 'video')) throw fail('nothing_playing');
+    const h = await helperStatus(env);
+    if (!h.enabled || !versionAtLeast(h.version, SUBTITLE_HELPER)) throw fail('old_helper');
+    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
+    const parts = splitForRpc(base64);
+    await sendParts(env, id, parts);
+    await notify(env, 'subtitle', { id, name: String(name || '').slice(0, 200), parts: parts.length });
+  }
+
   // ---------- playback speed ----------
   // Player.SetTempo keeps the sound, but Kodi ignores it without a word unless "Sync playback to
   // display" is on, so choosing a tempo turns that on. 2x is fast forward (SetSpeed, no sound),
@@ -281,11 +300,13 @@ const KodiCore = (() => {
 
   return {
     HELPER_ID, youtubeId, queuePosition, openVideo, upNext, playQueued, removeQueued, clearUpNext,
-    helperStatus, versionAtLeast, helperAppliesPrefs, sameHostOnly, splitForRpc, sendParts, stagePayload, stage, setSleep, SLEEP_HELPER, setSpeed
+    helperStatus, versionAtLeast, helperAppliesPrefs, sameHostOnly, splitForRpc, sendParts, stagePayload, stage, setSleep, SLEEP_HELPER, setSpeed,
+    sendSubtitleFile, SUBTITLE_HELPER
   };
 })();
 
 export const {
   HELPER_ID, youtubeId, queuePosition, openVideo, upNext, playQueued, removeQueued, clearUpNext,
-  helperStatus, versionAtLeast, helperAppliesPrefs, sameHostOnly, splitForRpc, sendParts, stagePayload, stage, setSleep, SLEEP_HELPER, setSpeed
+  helperStatus, versionAtLeast, helperAppliesPrefs, sameHostOnly, splitForRpc, sendParts, stagePayload, stage, setSleep, SLEEP_HELPER, setSpeed,
+  sendSubtitleFile, SUBTITLE_HELPER
 } = KodiCore;

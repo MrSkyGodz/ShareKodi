@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <addons>
-<addon id="plugin.video.sharekodi" name="ShareKodi Helper" version="1.5.1" provider-name="ShareKodi">
+<addon id="plugin.video.sharekodi" name="ShareKodi Helper" version="1.5.2" provider-name="ShareKodi">
   <requires>
     <import addon="xbmc.python" version="3.0.0"/>
     <import addon="inputstream.adaptive" optional="true"/>
@@ -14,7 +14,7 @@
     <summary lang="en_GB">Kodi helper for the ShareKodi browser extension</summary>
     <description lang="tr_TR">Tarayıcıdan gönderilen videolara altyazıları ekler, yalnızca tarayıcının belleğinde duran oynatma listelerini oynatır ve ayrı ses kanallı akışları InputStream Adaptive ile açar.</description>
     <description lang="en_GB">Attaches subtitles to videos sent from the browser, plays playlists that only exist in the browser's memory and opens streams with separate audio through InputStream Adaptive.</description>
-    <news>1.5.1: YouTube links can be queued; queued videos are kept however long they wait. 1.5.0: videos resume where you left them; sleep timer.</news>
+    <news>1.5.2: subtitle files can be sent from the phone or the browser. 1.5.1: YouTube links can be queued; queued videos are kept however long they wait. 1.5.0: videos resume where you left them; sleep timer.</news>
     <platform>all</platform>
     <license>Proprietary (free for personal use, see LICENSE)</license>
     <assets>

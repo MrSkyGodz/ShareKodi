@@ -5,7 +5,8 @@ import { c } from '../theme';
 import { tick } from './feedback';
 import { t } from '../i18n';
 
-export type Option<T> = { value: T; label: string; detail?: string };
+// icon: a row that does something rather than choosing a value (shown first, no check mark)
+export type Option<T> = { value: T; label: string; detail?: string; icon?: keyof typeof Ionicons.glyphMap };
 
 // A list to pick one from, rising from the bottom of the screen.
 export function Picker<T>({
@@ -43,10 +44,11 @@ export function Picker<T>({
                   onPick(o.value);
                   onClose();
                 }}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: on }}
-                style={({ pressed }) => [styles.row, pressed && { backgroundColor: c.keyHi }]}
+                accessibilityRole={o.icon ? 'button' : 'radio'}
+                accessibilityState={o.icon ? undefined : { selected: on }}
+                style={({ pressed }) => [styles.row, o.icon && styles.action, pressed && { backgroundColor: c.keyHi }]}
               >
+                {o.icon ? <Ionicons name={o.icon} size={22} color={c.led} style={styles.icon} /> : null}
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.label, on && { color: c.led }]}>{o.label}</Text>
                   {o.detail ? <Text style={styles.detail}>{o.detail}</Text> : null}
@@ -62,6 +64,8 @@ export function Picker<T>({
 }
 
 const styles = StyleSheet.create({
+  action: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line, marginTop: 4 },
+  icon: { marginRight: 12 },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' },
   sheet: { maxHeight: '70%', backgroundColor: c.key, borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingTop: 8 },
   head: { flexDirection: 'row', alignItems: 'center', paddingLeft: 20, paddingRight: 8 },

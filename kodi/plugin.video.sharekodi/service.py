@@ -159,6 +159,8 @@ class Service(xbmc.Monitor):
                 self.add_part(json.loads(data))
             elif method.endswith('stage'):
                 self.add_stage(json.loads(data))
+            elif method.endswith('subtitle'):
+                self.add_subtitle(json.loads(data))
             elif method.endswith('sleep'):
                 self.set_sleep(json.loads(data))
         except Exception as e:
@@ -196,6 +198,27 @@ class Service(xbmc.Monitor):
             self.seen.setdefault(item_id, time.time())
         self.finish(item_id)
 
+    def add_subtitle(self, payload):
+        """A subtitle file for the video playing now, its base64 sent in numbered parts."""
+        item_id = str(payload.get('id', ''))
+        count = int(payload.get('parts', 0) or 0)
+        if not common.ID_RE.match(item_id) or not 0 < count <= MAX_PARTS:
+            return
+        with self.lock:
+            self.waiting[item_id] = ({'subtitle': str(payload.get('name', ''))}, count)
+            self.seen.setdefault(item_id, time.time())
+        self.finish(item_id)
+
+    def attach_subtitle(self, item_id, name, data):
+        player = xbmc.Player()
+        if not player.isPlayingVideo():
+            notify(common.text('sub_no_video'))
+            return
+        path, shown = common.save_subtitle(item_id, name, data)
+        player.setSubtitles(path)  # adds the file and turns it on
+        common.log('subtitle file added (%d bytes)' % os.path.getsize(path))
+        notify(common.text('sub_added') % shown)
+
     def add_part(self, part):
         item_id = str(part.get('id', ''))
         index = int(part.get('index', -1))
@@ -218,6 +241,9 @@ class Service(xbmc.Monitor):
             parts = self.parts.pop(item_id)
             self.seen.pop(item_id, None)
         joined = ''.join(parts[i] for i in range(count))
+        if 'subtitle' in payload and len(payload) == 1:
+            self.attach_subtitle(item_id, payload['subtitle'], joined)
+            return
         if payload.get('packed'):
             # the whole item was sent in parts (playlist and subtitle texts)
             packed = json.loads(joined)

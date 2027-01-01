@@ -651,6 +651,37 @@ function trackOption(text, selected, onPick) {
   return b;
 }
 
+// A menu row that does something instead of choosing a value: a plus in place of the radio mark.
+function actionOption(text, onPick) {
+  const b = trackOption(text, false, onPick);
+  b.classList.add('action');
+  b.removeAttribute('aria-selected');
+  b.setAttribute('role', 'menuitem');
+  b.querySelector('.mark').innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
+  return b;
+}
+
+// Picks a subtitle file and hands it to the background, which sends it to the helper.
+function pickSubtitleFile() {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = '.srt,.ass,.ssa,.vtt,.sub,.smi';
+  input.onchange = () => {
+    const file = input.files?.[0];
+    if (!file) return;
+    if (file.size > 1536 * 1024) { setStatus(t('sub_too_big'), 'err'); return; }
+    const reader = new FileReader();
+    reader.onload = () => run(async () => {
+      setStatus(t('sub_sending'));
+      const res = await msg({ type: 'subtitleFile', name: file.name, data: String(reader.result).split(',')[1] || '' });
+      if (!res.ok) throw new Error(res.error);
+      setStatus(t('sub_sent', { name: file.name }), 'ok');
+    });
+    reader.readAsDataURL(file);
+  };
+  input.click();
+}
+
 function openTrackMenu(type) {
   if (menuType === type) { closeTrackMenu(); return; }
   if (!['sleep', 'kodi'].includes(type) && (player == null || !props)) { setStatus(t('nothing_playing')); return; }
@@ -680,6 +711,7 @@ function openTrackMenu(type) {
       list.append(trackOption({ main: t('on'), sub: t('no_tracks') }, on,
         () => rpc('Player.SetSubtitle', { playerid: player, subtitle: 'on' })));
     }
+    list.append(actionOption({ main: t('sub_file'), sub: t('sub_file_hint') }, async () => pickSubtitleFile()));
   } else if (type === 'speed') {
     // A menu, not a <select>: arrow keys on a closed one would apply each value they pass.
     // Kodi doesn't report the tempo, so none is marked.

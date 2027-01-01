@@ -517,6 +517,15 @@ async function sleepState() {
   return timer && timer.end > Date.now() ? timer : null;
 }
 
+// A subtitle file picked in the popup (base64), for the video playing now.
+async function sendSubtitleFile(name, data) {
+  if (typeof name !== 'string' || typeof data !== 'string' || !/^[A-Za-z0-9+/]*={0,2}$/.test(data)) throw new Error(t('err_not_allowed'));
+  await KodiCore.sendSubtitleFile(kodiEnv, name, data).catch(e => {
+    throw new Error(({ too_big: t('sub_too_big'), nothing_playing: t('nothing_playing'),
+      old_helper: t('sub_need_helper', { v: KodiCore.SUBTITLE_HELPER }) })[e.code] || e.message);
+  });
+}
+
 async function setSleep(minutes, video) {
   if (!Number.isInteger(minutes) || minutes < 0 || minutes > 600) throw new Error(t('err_not_allowed')); // the helper takes 0..600
   const helper = await helperStatus();
@@ -982,6 +991,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         return state;
       }
       case 'sleep': return setSleep(msg.minutes, msg.video);
+      case 'subtitleFile': return sendSubtitleFile(msg.name, msg.data);
       case 'sleepState': return sleepState();
       case 'ping': return kodiRpc('JSONRPC.Ping');
       default: throw new Error(t('err_unknown'));

@@ -142,6 +142,17 @@ export const clearUpNext = (s: KodiSettings): Promise<void> => core.clearUpNext(
 // Minutes until Kodi stops (0: off), by the helper (SLEEP_HELPER or newer).
 export const setSleep = (s: KodiSettings, minutes: number) => core.setSleep(kodiEnv(s), minutes);
 
+// A subtitle file (base64) for the video playing now; see kodicore.js.
+export const sendSubtitleFile = (s: KodiSettings, name: string, base64: string): Promise<void> =>
+  core.sendSubtitleFile(kodiEnv(s), name, base64).catch((e: { code?: string; message?: string }) => {
+    const words: Record<string, string> = {
+      too_big: t('sub_too_big'),
+      nothing_playing: t('err_nothing_playing'),
+      old_helper: t('sub_need_helper', { v: core.SUBTITLE_HELPER }),
+    };
+    throw e?.code && words[e.code] ? new KodiError(words[e.code]) : e;
+  });
+
 // What is remembered about the Kodi in use: forgotten when another one is chosen.
 export const resetKodiState = () => queueLabels.clear();
 

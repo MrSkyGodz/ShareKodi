@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Shared helpers for the ShareKodi helper add-on (service and plugin)."""
+import base64
 import json
 import os
 import re
@@ -29,6 +30,8 @@ TEXTS = {
     'en': {'no_item': "Couldn't get the video details", 'no_service': "The ShareKodi service isn't running",
            'how': "Installed. This add-on isn't opened on its own: send a video with the ShareKodi browser extension (right-click the video → Send to Kodi) or the ShareKodi phone app."},
 }
+TEXTS['tr'].update({'sub_added': 'Altyazı eklendi: %s', 'sub_no_video': 'Altyazı için önce bir video oynat'})
+TEXTS['en'].update({'sub_added': 'Subtitle added: %s', 'sub_no_video': 'Play a video first to add a subtitle'})
 TEXTS['tr'].update({'resumed': 'Kaldığı yerden: %s', 'sleep_set': 'Uyku zamanlayıcısı: %d dk',
                     'sleep_off': 'Uyku zamanlayıcısı iptal edildi', 'sleep_soon': 'Oynatma 1 dakika sonra duracak'})
 TEXTS['en'].update({'resumed': 'Resumed at %s', 'sleep_set': 'Sleep timer: %d min',
@@ -116,6 +119,31 @@ def queued_ids():
         return set()
     prefix = 'plugin://%s/' % ADDON_ID
     return {m.group(1) for f in files if f.startswith(prefix) for m in [re.search(r'[?&]id=([A-Za-z0-9_-]+)', f)] if m}
+
+
+SUB_EXTS = ('srt', 'ass', 'ssa', 'vtt', 'sub', 'smi')
+MAX_SUB_BYTES = 1536 * 1024
+
+
+def save_subtitle(item_id, name, data):
+    """A subtitle file sent from the phone or the browser (base64: its bytes as they are, so
+    Kodi detects the character set itself). Returns its path and the name to show."""
+    if not ID_RE.match(item_id):
+        raise ValueError('bad id')
+    raw = base64.b64decode(data, validate=True)
+    if len(raw) > MAX_SUB_BYTES:
+        raise ValueError('too big')
+    stem, ext = os.path.splitext(os.path.basename(str(name or '')))
+    ext = ext.lower().lstrip('.')
+    if ext not in SUB_EXTS:
+        ext = 'srt'
+    stem = re.sub(r'[^\w.-]+', '_', stem)[:80].strip('._') or 'subtitle'
+    folder = item_dir(item_id)
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, '%s.%s' % (stem, ext))
+    with open(path, 'wb') as f:
+        f.write(raw)
+    return path, '%s.%s' % (stem, ext)
 
 
 def cleanup(max_age=MAX_AGE):

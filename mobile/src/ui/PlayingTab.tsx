@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { useEffect, useState } from 'react';
 import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { KodiSettings, KodiStatus, authHeaders, clearUpNext, playQueued, remote, removeQueued, seekTo, setAudio, setSubtitle } from '../kodi';
+import { KodiSettings, KodiStatus, authHeaders, clearUpNext, playQueued, remote, removeQueued, seekTo, sendSubtitleFile, setAudio, setSubtitle } from '../kodi';
 import { chapterStep, chosenSpeed, currentSpeed, keepSpeed, playingLink, setPlaybackSpeed } from '../playerActions';
 import type { SavedKodi } from '../lists';
 import { chosenSleep } from '../sleep';
@@ -32,6 +32,20 @@ export function PlayingTab({ s, status, run, goSend, onError }: Props) {
   const p = status?.playing ?? null;
   const [artFailed, setArtFailed] = useState<string | null>(null);
   const [menu, setMenu] = useState<'sub' | 'audio' | 'speed' | null>(null);
+  // The picker sheet closes first: iOS won't open the file picker over a closing sheet. The modules
+  // load only here: an older Android build without them still starts.
+  const pickSubtitleFile = () =>
+    setTimeout(async () => {
+      const [DocumentPicker, { File }] = await Promise.all([import('expo-document-picker'), import('expo-file-system')]);
+      const r = await DocumentPicker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: true });
+      const file = r.canceled ? null : r.assets[0];
+      if (!file) return;
+      onError(t('sub_sending'));
+      run(async k => {
+        await sendSubtitleFile(k, file.name, await new File(file.uri).base64());
+        onError(t('sub_sent', { name: file.name }));
+      });
+    }, 400);
   // Both are remembered for the item they were read or chosen for.
   const item = status?.playing ? `${status.playing.title}|${status.playing.total}` : '';
   const [speed, setSpeed] = useState(chosenSpeed);
@@ -190,7 +204,7 @@ export function PlayingTab({ s, status, run, goSend, onError }: Props) {
         />
       ) : null}
       {menu === 'sub' ? (
-        <Picker<number | 'off' | 'on'>
+        <Picker<number | 'off' | 'on' | 'file'>
           title={t('subtitle')}
           value={p.subtitle ?? 'off'}
           options={[
@@ -199,8 +213,9 @@ export function PlayingTab({ s, status, run, goSend, onError }: Props) {
               ? p.subtitles.map((track, i): Option<number> => ({ value: track.index, ...trackLabel(track, i + 1) }))
               : // Kodi doesn't always list an external subtitle file: plain on still works
                 [{ value: 'on' as const, label: t('on'), detail: t('no_sub_list') }]),
+            { value: 'file' as const, label: t('sub_file'), detail: t('sub_file_hint'), icon: 'document-attach-outline' },
           ]}
-          onPick={v => run(k => setSubtitle(k, v))}
+          onPick={v => (v === 'file' ? pickSubtitleFile() : run(k => setSubtitle(k, v)))}
           onClose={() => setMenu(null)}
         />
       ) : null}

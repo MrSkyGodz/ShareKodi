@@ -281,6 +281,8 @@ button:disabled { opacity: .45; cursor: default; }
 .track-opt:focus-visible { outline-offset: -2px; }
 .track-opt .mark { flex: none; width: 14px; height: 14px; border: 2px solid #72767c; border-radius: 50%; }
 .track-opt[aria-selected="true"] .mark { border: 4px solid var(--led); }
+.track-opt.action { border-top: 1px solid var(--line, #2a2d31); }
+.track-opt.action .mark { border: 0; border-radius: 0; color: var(--led); display: grid; place-items: center; }
 .track-opt .opt-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
 .track-opt .opt-text b, .track-opt .opt-text span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .track-opt .opt-text b { font-weight: 600; }
