@@ -13,6 +13,7 @@
 const KodiCore = (() => {
   const HELPER_ID = 'plugin.video.sharekodi';
   const SLEEP_HELPER = '1.5.0'; // the first helper with a sleep timer
+  const QUEUE_PLUGIN_HELPER = '1.5.1'; // the first helper that queues YouTube links
   const MAX_SUBS_SENT = 8;
   // Kodi refuses JSON-RPC requests over 64 KB (MAX_HTTP_POST_SIZE); stay well under it.
   const STAGE_LIMIT = 48 * 1024;
@@ -72,14 +73,19 @@ const KodiCore = (() => {
     // helper's and YouTube's are opened.
     const plugin = /^plugin:/i.test(file) && !/^plugin:\/\/plugin\.video\.sharekodi\//i.test(file);
     if (plugin && !/^plugin:\/\/plugin\.video\.youtube\//i.test(file)) throw env.blockedPluginError();
+    // YouTube's are opened directly: adding them to a playlist makes Kodi run the add-on just
+    // to list the item, which can hang it. Queued, they go through the helper (1.5.1+), which
+    // hands Kodi the YouTube address only when the item plays.
+    if (plugin) {
+      if (!queue) return env.rpc('Player.Open', { item: { file } });
+      const h = await helperStatus(env);
+      if (!h.enabled || !versionAtLeast(h.version, QUEUE_PLUGIN_HELPER)) throw env.queuePluginError();
+      const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
+      await notify(env, 'stage', { id, kind: 'plugin', url: file, title: label || '' });
+      file = `plugin://${HELPER_ID}/?id=${id}`;
+    }
     if (label) {
       try { await env.setLabel(file, label); } catch { /* only the name in the list is lost */ }
-    }
-    // YouTube's are opened directly: adding them to a playlist makes Kodi run the add-on just
-    // to list the item, which can hang it. Our helper is fine there.
-    if (plugin) {
-      if (queue) throw env.queuePluginError();
-      return env.rpc('Player.Open', { item: { file } });
     }
     // A failed read is not "idle": taking it for one would clear the queue.
     const at = await queuePosition(env);

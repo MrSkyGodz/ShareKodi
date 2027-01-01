@@ -106,14 +106,27 @@ def wait_item(item_id, timeout=8.0):
     return None
 
 
+def queued_ids():
+    """Staged ids still in Kodi's video playlist: they may play hours from now."""
+    try:
+        reply = json.loads(xbmc.executeJSONRPC(json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'Playlist.GetItems',
+                                                            'params': {'playlistid': 1, 'properties': ['file']}})))
+        files = [i.get('file', '') for i in (reply.get('result') or {}).get('items') or []]
+    except (ValueError, TypeError):
+        return set()
+    prefix = 'plugin://%s/' % ADDON_ID
+    return {m.group(1) for f in files if f.startswith(prefix) for m in [re.search(r'[?&]id=([A-Za-z0-9_-]+)', f)] if m}
+
+
 def cleanup(max_age=MAX_AGE):
     if not os.path.isdir(STAGE_DIR):
         return
     now = time.time()
+    keep = queued_ids()
     for name in os.listdir(STAGE_DIR):
         path = os.path.join(STAGE_DIR, name)
         try:
-            if os.path.isdir(path) and now - os.path.getmtime(path) > max_age:
+            if name not in keep and os.path.isdir(path) and now - os.path.getmtime(path) > max_age:
                 shutil.rmtree(path, ignore_errors=True)
         except OSError:
             pass

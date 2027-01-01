@@ -18,6 +18,7 @@ import xbmcplugin
 from resources.lib import common, langprefs, subtitles
 
 MIME = {'hls': 'application/vnd.apple.mpegurl', 'dash': 'application/dash+xml'}
+YOUTUBE = 'plugin://plugin.video.youtube/'
 
 
 def fail(handle, key):
@@ -39,6 +40,16 @@ def main():
         return
 
     kind = item.get('kind', '')
+    if kind == 'plugin':
+        # A YouTube link in the queue: Kodi runs the YouTube add-on only when it plays. Added to
+        # the playlist directly, Kodi runs it just to list the item, which can hang it.
+        url = item.get('url', '')
+        if not url.startswith(YOUTUBE):
+            fail(handle, 'no_item')
+            return
+        common.log('play youtube')
+        xbmcplugin.setResolvedUrl(handle, True, xbmcgui.ListItem(label=item.get('title') or 'YouTube', path=url, offscreen=True))
+        return
     headers = item.get('headers') or {}
     hdr = common.header_string(headers)
 
