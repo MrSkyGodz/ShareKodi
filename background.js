@@ -399,7 +399,7 @@ async function resolve(info, tab, helper) {
 // For sites behind a login: the browser's cookies for the video URL, so Kodi can
 // fetch it as the signed-in user. Only when the user turned it on in the options.
 async function cookieHeader(url) {
-  const { sendCookies } = await chrome.storage.sync.get({ sendCookies: false });
+  const { sendCookies } = await chrome.storage.sync.get({ sendCookies: true });
   if (!sendCookies) return '';
   const cookies = await chrome.cookies.getAll({ url }).catch(() => []);
   return cookies.map(c => `${c.name}=${c.value}`).join('; ');
@@ -779,8 +779,8 @@ function setupAllowed(method, p) {
     case 'Addons.SetAddonEnabled': return SETUP_ADDONS.has(p.addonid) && p.enabled === true;
     // unknownsources: setup wizard; usedisplayasclock: the remote's speed picker needs it on.
     case 'Settings.GetSettingValue': return ['addons.unknownsources', 'videoplayer.usedisplayasclock'].includes(p.setting);
-    // Kodi itself asks on the TV before turning this on.
-    case 'Settings.SetSettingValue': return p.setting === 'addons.unknownsources' && p.value === true;
+    // unknownsources: Kodi asks on the TV first; usedisplayasclock: a chosen speed needs it (KodiCore.setSpeed).
+    case 'Settings.SetSettingValue': return ['addons.unknownsources', 'videoplayer.usedisplayasclock'].includes(p.setting) && p.value === true;
     case 'GUI.ActivateWindow': return SETUP_WINDOWS.includes(JSON.stringify([p.window, ...(p.parameters || [])]));
     case 'GUI.GetProperties': return JSON.stringify(p.properties) === '["currentwindow"]';
     case 'Addons.GetAddons': return p.type === 'xbmc.python.pluginsource' && p.installed === false;

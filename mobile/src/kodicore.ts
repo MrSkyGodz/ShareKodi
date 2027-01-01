@@ -223,13 +223,40 @@ const KodiCore = (() => {
     return file;
   }
 
+  // ---------- playback speed ----------
+  // Player.SetTempo keeps the sound, but Kodi ignores it without a word unless "Sync playback to
+  // display" is on, so choosing a tempo turns that on. 2x is fast forward (SetSpeed, no sound),
+  // and SetSpeed 1 does not undo a tempo. Resolves to true when the setting was turned on here.
+  const SYNC_SETTING = 'videoplayer.usedisplayasclock';
+  async function setSpeed(env, playerid, value) {
+    const now = (await env.rpc('Player.GetProperties', { playerid, properties: ['speed'] }))?.speed;
+    if (value === 2) {
+      await env.rpc('Player.SetSpeed', { playerid, speed: 2 });
+      return false;
+    }
+    if (Math.abs(now) > 1 || now < 0) await env.rpc('Player.SetSpeed', { playerid, speed: 1 }); // out of fast forward / rewind
+    const sync = (await env.rpc('Settings.GetSettingValue', { setting: SYNC_SETTING }).catch(() => null))?.value === true;
+    if (value === 1 && !sync) return false; // no tempo can have been set
+    if (!sync) await env.rpc('Settings.SetSettingValue', { setting: SYNC_SETTING, value: true });
+    // Kodi's schema takes only a JSON float here and refuses a plain 1; 1 + 1e-9 is 1.0 as Kodi's float.
+    const tempo = Number.isInteger(value) ? value + 1e-9 : value;
+    try {
+      await env.rpc('Player.SetTempo', { playerid, tempo });
+    } catch (e) {
+      if (sync) throw e;
+      await new Promise(done => setTimeout(done, 1000)); // just after the setting changes Kodi may refuse once
+      await env.rpc('Player.SetTempo', { playerid, tempo });
+    }
+    return !sync;
+  }
+
   return {
     HELPER_ID, youtubeId, queuePosition, openVideo, upNext, playQueued, removeQueued, clearUpNext,
-    helperStatus, versionAtLeast, helperAppliesPrefs, sameHostOnly, splitForRpc, sendParts, stagePayload, stage, setSleep, SLEEP_HELPER
+    helperStatus, versionAtLeast, helperAppliesPrefs, sameHostOnly, splitForRpc, sendParts, stagePayload, stage, setSleep, SLEEP_HELPER, setSpeed
   };
 })();
 
 export const {
   HELPER_ID, youtubeId, queuePosition, openVideo, upNext, playQueued, removeQueued, clearUpNext,
-  helperStatus, versionAtLeast, helperAppliesPrefs, sameHostOnly, splitForRpc, sendParts, stagePayload, stage, setSleep, SLEEP_HELPER
+  helperStatus, versionAtLeast, helperAppliesPrefs, sameHostOnly, splitForRpc, sendParts, stagePayload, stage, setSleep, SLEEP_HELPER, setSpeed
 } = KodiCore;

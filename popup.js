@@ -553,15 +553,11 @@ async function cycleSubtitle() {
 
 const executeAction = action => player != null && rpc('Input.ExecuteAction', { action });
 
-// SetTempo keeps the sound, but Kodi ignores it without a word unless "Sync playback to
-// display" is on; then only 1x and 2x (as plain play speeds, no sound at 2x) work.
+// The shared KodiCore.setSpeed turns on "Sync playback to display" when a tempo needs it.
 async function setSpeed(value) {
   if (player == null) { setStatus(t('nothing_playing')); return; }
-  const sync = (await rpc('Settings.GetSettingValue', { setting: 'videoplayer.usedisplayasclock' }).catch(() => null))?.value;
-  if (sync === true) await rpc('Player.SetTempo', { playerid: player, tempo: value });
-  else if (value === 1 || value === 2) await rpc('Player.SetSpeed', { playerid: player, speed: value });
-  else throw new Error(t('speed_unsupported'));
-  setStatus(t('speed_set', { v: value }), 'ok');
+  const turnedOn = await KodiCore.setSpeed({ rpc }, player, value);
+  setStatus(t(turnedOn ? 'speed_set_sync' : 'speed_set', { v: value }), 'ok');
 }
 
 const ACTIONS = {

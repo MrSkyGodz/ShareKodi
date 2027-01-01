@@ -181,8 +181,9 @@ export function PlayingTab({ s, status, run, goSend, onError }: Props) {
           options={SPEEDS.map(v => ({ value: v, label: v === 1 ? t('speed_normal') : `${v}x` }))}
           onPick={v =>
             run(async k => {
-              await setPlaybackSpeed(k, v);
+              const turnedOn = await setPlaybackSpeed(k, v);
               setSpeed(keepSpeed({ item, value: v }));
+              if (turnedOn) onError(t('speed_sync_on'));
             })
           }
           onClose={() => setMenu(null)}

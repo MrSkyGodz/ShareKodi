@@ -1,5 +1,6 @@
 // Player calls that only the "playing" tab needs.
-import { KodiError, KodiSettings, kodiRpc } from './kodi';
+import { KodiError, KodiSettings, kodiEnv, kodiRpc } from './kodi';
+import * as core from './kodicore';
 import { linkFrom } from './pure';
 import { t } from './i18n';
 
@@ -20,16 +21,10 @@ export async function currentSpeed(s: KodiSettings): Promise<number> {
   return (await kodiRpc(s, 'Player.GetProperties', { playerid, properties: ['speed'] }))?.speed ?? 1;
 }
 
-// SetTempo keeps the sound (Kodi 19+), but Kodi ignores it without a word unless "Sync playback
-// to display" is on; then only 1x and 2x work, as plain play speeds (no sound at 2x).
-export async function setPlaybackSpeed(s: KodiSettings, value: number) {
-  const playerid = await videoPlayer(s);
-  const now = (await kodiRpc(s, 'Player.GetProperties', { playerid, properties: ['speed'] }))?.speed;
-  if (Math.abs(now) > 1 || now < 0) await kodiRpc(s, 'Player.SetSpeed', { playerid, speed: 1 }); // out of fast forward / rewind
-  const sync = (await kodiRpc(s, 'Settings.GetSettingValue', { setting: 'videoplayer.usedisplayasclock' }).catch(() => null))?.value;
-  if (sync === true) await kodiRpc(s, 'Player.SetTempo', { playerid, tempo: value });
-  else if (value === 1 || value === 2) await kodiRpc(s, 'Player.SetSpeed', { playerid, speed: value });
-  else throw new KodiError(t('err_tempo'));
+// The shared setSpeed (kodicore.js) turns on "Sync playback to display" when a tempo needs it:
+// resolves to true then.
+export async function setPlaybackSpeed(s: KodiSettings, value: number): Promise<boolean> {
+  return core.setSpeed(kodiEnv(s), await videoPlayer(s), value);
 }
 
 // Next / previous chapter; Kodi takes a big step where the video has no chapters.

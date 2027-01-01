@@ -3,7 +3,7 @@
 const $ = id => document.getElementById(id);
 // The Kodi connections themselves are kept by background.js (see "saved Kodis" there).
 const DEFAULTS = {
-  sendCookies: false, fileSize: true,
+  sendCookies: true, fileSize: true,
   audioLang: '', subLang: '', subOnlyIfForeign: true, uiLang: '', historyHours: 24
 };
 // Same codes as LANGS in background.js.

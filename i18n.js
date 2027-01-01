@@ -91,7 +91,7 @@ const STRINGS = {
     opt_kodis: 'Kayıtlı Kodi\'ler', opt_kodi_add: 'Başka Kodi ekle', opt_kodi_delete: 'Sil',
     opt_kodi_delete_label: '{k} kaydını sil', opt_kodi_confirm: '{k} kaydı silinsin mi?',
     opt_kodi_new: 'Yeni Kodi: adresini yaz ya da ağda ara.',
-    speed_unsupported: 'Kodi bu videonun hızını değiştiremedi. Kodi\'de "Oynatmayı ekrana eşitle" ayarı açık olmalı.',
+    speed_set_sync: 'Hız: {v}×. Bunun için Kodi\'de "Oynatmayı ekrana eşitle" açıldı.',
     chprev: 'Önceki bölüm (yoksa büyük adım)', chnext: 'Sonraki bölüm (yoksa büyük adım)',
     back600: '10 dk geri', fwd600: '10 dk ileri',
     // popup: remote
@@ -317,7 +317,7 @@ const STRINGS = {
     opt_kodis: 'Saved Kodis', opt_kodi_add: 'Add another Kodi', opt_kodi_delete: 'Delete',
     opt_kodi_delete_label: 'Delete {k}', opt_kodi_confirm: 'Delete {k}?',
     opt_kodi_new: 'New Kodi: type its address or search the network.',
-    speed_unsupported: 'Kodi could not change the speed of this video. "Sync playback to display" has to be on in Kodi.',
+    speed_set_sync: 'Speed: {v}×. "Sync playback to display" was turned on in Kodi for it.',
     chprev: 'Previous chapter (or big step)', chnext: 'Next chapter (or big step)',
     back600: 'Back 10 min', fwd600: 'Forward 10 min',
     now_offline: "Can't reach Kodi", key_space: 'Space', key_next: '{k}: next',
