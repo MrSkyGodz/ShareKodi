@@ -69,6 +69,11 @@
         <button class="icon-btn ghost small" id="copyNow" hidden data-i18n-title="copy_now" data-i18n-aria="copy_now">
           <svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg>
         </button>
+        <!-- in the title row, not a row of its own: the popup must stay under Chrome's 600px -->
+        <button class="sleep-btn" id="sleepBtn" data-menu="sleep" data-i18n-title="sleep" aria-haspopup="listbox" aria-expanded="false">
+          <svg viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>
+          <b id="sleepName">–</b>
+        </button>
       </div>
       <div class="bar" id="bar" role="slider" tabindex="0" data-i18n-aria="seek_label" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
         <span class="track-line"><span class="fill" id="barFill"></span></span>
@@ -114,11 +119,6 @@
         <button class="track" id="audioBtn" data-menu="audio" data-next="A" data-i18n-title="audio_pick" aria-haspopup="listbox" aria-expanded="false">
           <svg viewBox="0 0 24 24"><path d="M3 10v4M7 7v10M11 4v16M15 8v8M19 11v2"/></svg>
           <span class="track-text"><span data-i18n="audio"></span><b id="audioName">–</b></span>
-          <svg class="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
-        </button>
-        <button class="track wide" id="sleepBtn" data-menu="sleep" aria-haspopup="listbox" aria-expanded="false">
-          <svg viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>
-          <span class="track-text"><span data-i18n="sleep"></span><b id="sleepName">–</b></span>
           <svg class="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
         </button>
       </div>

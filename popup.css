@@ -217,7 +217,10 @@ button:disabled { opacity: .45; cursor: default; }
 .transport .main-key:hover { background: var(--led-hi); }
 .stop-key { color: var(--muted); }
 .transport .stop-key svg { width: 20px; height: 20px; }
-.idle :is([data-act="back30"], [data-act="fwd30"], [data-act="stop"], .track:not(#sleepBtn), .skip) { opacity: .45; }
+.idle :is([data-act="back30"], [data-act="fwd30"], [data-act="stop"], .track, .skip) { opacity: .45; }
+.sleep-btn { flex: none; display: flex; align-items: center; gap: 5px; height: 28px; padding: 0 8px; border-radius: 8px; background: var(--key); color: var(--muted); font-size: 11px; white-space: nowrap; }
+.sleep-btn:hover, .sleep-btn[aria-expanded="true"] { background: var(--key-hi); color: var(--ink); }
+.sleep-btn svg { width: 15px; height: 15px; }
 
 .skip { display: grid; grid-template-columns: 1fr 1fr 1.6fr 1fr 1fr; gap: 8px; }
 .skip .key { height: 30px; padding: 0; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -238,7 +241,6 @@ button:disabled { opacity: .45; cursor: default; }
   background: var(--key);
   text-align: left;
 }
-.track.wide { grid-column: 1 / -1; }
 .track:hover, .track[aria-expanded="true"] { background: var(--key-hi); }
 .track svg { flex: none; color: var(--muted); }
 .track svg.chevron { width: 16px; height: 16px; margin-left: auto; }
