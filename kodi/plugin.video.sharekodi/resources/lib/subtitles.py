@@ -55,8 +55,9 @@ class Redirects(HTTPRedirectHandler):
         if not is_web(newurl):  # urllib would follow ftp: too
             return None
         new = super().redirect_request(req, fp, code, msg, headers, newurl)
-        # urllib copies every header to the new address, whatever its host.
-        if new and host(new.full_url) != host(req.full_url):
+        # urllib copies every header to the new address, whatever its host or scheme.
+        downgrade = req.full_url.lower().startswith('https:') and not new.full_url.lower().startswith('https:') if new else False
+        if new and (host(new.full_url) != host(req.full_url) or downgrade):
             new.remove_header('Cookie')
         return new
 
