@@ -16,29 +16,40 @@ The manifest's description is used: "Sends videos from any page (including ones 
 
 ### Description — English
 
-ShareKodi sends the video you are watching in your browser to Kodi on your TV, and turns the browser into a Kodi remote.
+The store shows this as plain text: keep the emoji headings and the • bullets. On each release, replace the "What's new" block with that version's changes (the one before goes away).
 
-Send videos to Kodi
+📺 ShareKodi sends the video you are watching in your browser to Kodi on your TV, and turns the browser into a Kodi remote.
+
+✨ WHAT'S NEW IN 1.4.0
+• New "Playing" tab: the film's picture, a big play button, −10 / −30 / +30 / +10, subtitles, audio and volume on one screen.
+• Up next: queue videos in Kodi and play, remove or clear them from the browser.
+• Resolution in the list: see 1920x1080, 1280x720… next to each found video before you send it.
+• Kodi shows the page's title and picture instead of a bare file name.
+• Playback speed, a sleep timer, and resume where you left off.
+• Several Kodis: switch between the living room and the bedroom in one click.
+• Easier setup: finds Kodi on any port, can turn on Kodi's remote control for you, and installs the helper with one "Yes" on the TV.
+
+▶️ SEND VIDEOS TO KODI
 • Finds the videos a page plays, including ones inside embedded players (iframes).
 • Right-click a video or the page and choose "Send to Kodi", or pick one from the list in the ShareKodi window.
 • HLS and DASH streams are preferred over plain files; YouTube links open in Kodi's YouTube add-on.
-• Subtitles found on the page go to Kodi together with the video (needs the free ShareKodi Helper add-on in Kodi; the settings page walks you through installing it).
+• Subtitles found on the page go to Kodi together with the video.
 
-Show a tab on the TV
+🖥️ SHOW A TAB ON THE TV
 • One click shows the current tab on Kodi, with its sound: for pages whose video can't be sent on its own.
-• Needs the free ShareKodi Helper add-on (1.3.5 or newer) in Kodi. The picture arrives with a short delay, so it suits watching, not games.
+• The picture arrives with a short delay, so it suits watching, not games.
 
-Kodi remote
+🎮 KODI REMOTE
 • Play/pause, seek, stop, volume, arrow keys and OK, Back, Home, Menu, Info.
-• Pick the subtitle and audio track from a list.
+• Pick the subtitle and audio track from a list; your preferred languages are chosen automatically.
 • Type or paste text into Kodi, or paste a link to play it.
 • Keyboard shortcuts work on any tab: Alt+Shift+P play/pause, Alt+Shift+←/→ seek 30 s, Alt+Shift+K open the remote.
 
-Setup
-• Finds Kodi on your network. In Kodi, turn on Settings → Services → Control → "Allow remote control via HTTP".
-• Works with Kodi 19 and later.
+⚙️ SETUP
+• Works with Kodi 19 and later. Finds Kodi on your network by itself.
+• Subtitles, the queue, screen sharing and resume need the free ShareKodi Helper add-on; the settings page installs it step by step.
 
-Privacy
+🔒 PRIVACY
 ShareKodi has no servers. Settings stay in your browser, and videos and commands go only to the Kodi you choose. Nothing is collected or sent to the developer.
 
 ShareKodi does not remove DRM; protected services (Netflix, Disney+ and similar) cannot be sent.
@@ -46,29 +57,38 @@ Kodi is a trademark of the XBMC Foundation. ShareKodi is an independent project,
 
 ### Açıklama — Türkçe
 
-ShareKodi, tarayıcıda izlediğin videoyu televizyondaki Kodi'ye gönderir ve tarayıcını Kodi kumandasına çevirir.
+📺 ShareKodi, tarayıcıda izlediğin videoyu televizyondaki Kodi'ye gönderir ve tarayıcını Kodi kumandasına çevirir.
 
-Videoyu Kodi'ye gönder
+✨ 1.4.0'DA YENİ
+• Yeni "Oynatılan" sekmesi: filmin resmi, büyük oynat düğmesi, −10 / −30 / +30 / +10, altyazı, ses dili ve ses tek ekranda.
+• Sıradakiler: videoları Kodi'de sıraya ekle; tarayıcıdan oynat, çıkar ya da sırayı temizle.
+• Listede çözünürlük: bulunan her videonun yanında 1920x1080, 1280x720… göndermeden önce görünür.
+• Kodi çıplak dosya adı yerine sayfanın başlığını ve resmini gösterir.
+• Oynatma hızı, uyku zamanlayıcısı ve kaldığın yerden devam.
+• Birden fazla Kodi: salon ile yatak odası arasında tek tıkla geç.
+• Daha kolay kurulum: Kodi'yi hangi portta olursa bulur, Kodi'nin uzaktan kontrolünü senin için açabilir, yardımcıyı TV'de tek "Evet" ile kurar.
+
+▶️ VİDEOYU KODİ'YE GÖNDER
 • Sayfanın oynattığı videoları, gömülü oynatıcıların (iframe) içindekiler dahil bulur.
 • Videoya ya da sayfaya sağ tıklayıp "Kodi'ye gönder"i seç ya da ShareKodi penceresindeki listeden birini seç.
 • HLS ve DASH akışlarını düz dosyalara tercih eder; YouTube bağlantıları Kodi'nin YouTube eklentisinde açılır.
-• Sayfada bulunan altyazılar videoyla birlikte Kodi'ye gider (Kodi'de ücretsiz ShareKodi Helper eklentisi gerekir; ayarlar sayfası kurulumu adım adım gösterir).
+• Sayfada bulunan altyazılar videoyla birlikte Kodi'ye gider.
 
-Sekmeyi TV'de göster
+🖥️ SEKMEYİ TV'DE GÖSTER
 • Tek tıkla açık sekmeyi sesiyle birlikte Kodi'de gösterir: videosu tek başına gönderilemeyen sayfalar için.
-• Kodi'de ücretsiz ShareKodi Helper eklentisi (1.3.5 ya da yenisi) gerekir. Görüntü kısa bir gecikmeyle gelir; oyun için değil, izlemek için uygundur.
+• Görüntü kısa bir gecikmeyle gelir; oyun için değil, izlemek için uygundur.
 
-Kodi kumandası
+🎮 KODİ KUMANDASI
 • Oynat/duraklat, sar, durdur, ses, yön tuşları ve Tamam, Geri, Ana menü, Menü, Bilgi.
-• Altyazıyı ve ses dilini listeden seç.
+• Altyazıyı ve ses dilini listeden seç; tercih ettiğin diller kendiliğinden seçilir.
 • Kodi'ye yazı yaz ya da yapıştır; bir bağlantı yapıştırırsan oynatılır.
 • Klavye kısayolları her sekmede çalışır: Alt+Shift+P oynat/duraklat, Alt+Shift+←/→ 30 sn sar, Alt+Shift+K kumandayı aç.
 
-Kurulum
-• Kodi'yi ağda kendisi bulur. Kodi'de Ayarlar → Hizmetler → Kontrol → "HTTP üzerinden uzaktan kontrole izin ver" açık olmalı.
-• Kodi 19 ve sonrasıyla çalışır.
+⚙️ KURULUM
+• Kodi 19 ve sonrasıyla çalışır. Kodi'yi ağda kendisi bulur.
+• Altyazı, sıra, ekran paylaşımı ve kaldığın yerden devam için Kodi'de ücretsiz ShareKodi Helper eklentisi gerekir; ayarlar sayfası adım adım kurar.
 
-Gizlilik
+🔒 GİZLİLİK
 ShareKodi'nin sunucusu yoktur. Ayarlar tarayıcında kalır; videolar ve komutlar yalnızca seçtiğin Kodi'ye gider. Hiçbir veri toplanmaz ya da geliştiriciye gönderilmez.
 
 ShareKodi DRM'yi kaldırmaz; korumalı servisler (Netflix, Disney+ ve benzerleri) gönderilemez.
