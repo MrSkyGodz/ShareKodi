@@ -85,10 +85,10 @@ export function TouchPad({ onMove, onSelect }: { onMove: (d: Dir) => void; onSel
       accessibilityHint="Ekran okuyucuyla Tuşlar modunu kullanın"
       {...pan.panHandlers}
     >
-      <Text style={styles.hint} pointerEvents="none">
+      <Text style={styles.hint} pointerEvents="none" maxFontSizeMultiplier={1.3}>
         {'Kaydır: yön\nDokun: OK\nKaydır ve tut: devam et'}
       </Text>
-      <Animated.Text pointerEvents="none" style={[styles.arrow, { opacity: fade }]}>
+      <Animated.Text pointerEvents="none" allowFontScaling={false} style={[styles.arrow, { opacity: fade }]}>
         {shown ? ARROW[shown] : ''}
       </Animated.Text>
     </View>

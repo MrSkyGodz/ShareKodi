@@ -1,6 +1,7 @@
 // Plays a find on Kodi the way the extension's background.js does (playOnKodi):
 // through the ShareKodi helper add-on when it is installed (headers, subtitles, playlists
 // that exist only in memory), otherwise as Kodi's "url|Header=value" form.
+import { uuid } from 'expo';
 import { KodiError, KodiSettings, kodiRpc, openVideo } from '../kodi';
 import { Found, describe, quality, realKind } from './finds';
 
@@ -61,11 +62,8 @@ function versionAtLeast(v: string, min: string) {
   return true;
 }
 
-function newId() {
-  let id = '';
-  for (let i = 0; i < 32; i++) id += Math.floor(Math.random() * 16).toString(16);
-  return id;
-}
+// 32 hex digits from the system's secure generator: the id is what the helper plays.
+const newId = () => uuid.v4().replace(/-/g, '').toLowerCase();
 
 async function playViaHelper(s: KodiSettings, f: Found, subs: Found[], version: string, title: string, queue: boolean) {
   const seen = new Set<string>();

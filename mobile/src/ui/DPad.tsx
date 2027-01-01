@@ -43,7 +43,7 @@ export function DPad({ onMove, onSelect }: { onMove: (d: Dir) => void; onSelect:
           accessibilityLabel="Tamam"
           style={({ pressed }) => [styles.ok, pressed && styles.okPressed]}
         >
-          <Text style={styles.okText}>OK</Text>
+          <Text style={styles.okText} maxFontSizeMultiplier={1.3}>OK</Text>
         </Pressable>
       </View>
     </View>

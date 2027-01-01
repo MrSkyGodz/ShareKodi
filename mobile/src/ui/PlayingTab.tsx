@@ -1,7 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
+import { useEffect, useState } from 'react';
+import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { KodiSettings, KodiStatus, authHeaders, clearUpNext, playQueued, remote, removeQueued, seekTo, setAudio, setSubtitle } from '../kodi';
+import { chapterStep, chosenSpeed, currentSpeed, keepSpeed, playingLink, setPlaybackSpeed } from '../playerActions';
 import { c } from '../theme';
 import { Button } from './common';
 import { clock, tick } from './feedback';
@@ -9,6 +11,8 @@ import { Key } from './Key';
 import { langName, trackLabel } from './lang';
 import { Option, Picker } from './Picker';
 import { Slider } from './Slider';
+
+const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
 
 type Props = {
   s: KodiSettings;
@@ -21,7 +25,28 @@ type Props = {
 export function PlayingTab({ s, status, run, goSend }: Props) {
   const p = status?.playing ?? null;
   const [artFailed, setArtFailed] = useState<string | null>(null);
-  const [menu, setMenu] = useState<'sub' | 'audio' | null>(null);
+  const [menu, setMenu] = useState<'sub' | 'audio' | 'speed' | null>(null);
+  // Both are remembered for the item they were read or chosen for.
+  const item = status?.playing ? `${status.playing.title}|${status.playing.total}` : '';
+  const [speed, setSpeed] = useState(chosenSpeed);
+  const [link, setLink] = useState({ item: '', url: '' });
+  const [copied, setCopied] = useState('');
+  useEffect(() => {
+    if (!item) return;
+    let on = true;
+    playingLink(s).then(
+      url => on && setLink({ item, url }),
+      () => {},
+    );
+    return () => {
+      on = false;
+    };
+  }, [s, item]);
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(''), 2500);
+    return () => clearTimeout(t);
+  }, [copied]);
   const { width } = useWindowDimensions();
 
   if (!p) {
@@ -36,6 +61,21 @@ export function PlayingTab({ s, status, run, goSend }: Props) {
   }
 
   const live = !p.total;
+  const rate = speed.item === item ? speed.value : 1;
+  const url = link.item === item ? link.url : '';
+  const openSpeed = () => {
+    setMenu('speed');
+    // Kodi reports fast forward (2x by SetSpeed) as its speed; a tempo is only what was chosen here.
+    currentSpeed(s).then(
+      v => v > 1 && setSpeed(keepSpeed({ item, value: v })),
+      () => {},
+    );
+  };
+  const askClear = () =>
+    Alert.alert('Sırayı temizle', 'Sıradaki videolar listeden çıkarılsın mı?', [
+      { text: 'İptal', style: 'cancel' },
+      { text: 'Temizle', style: 'destructive', onPress: () => run(clearUpNext) },
+    ]);
   const showArt = p.art && artFailed !== p.art;
   const queued = !!status?.next.length; // the cover gives its room to the list of what comes next
   // A set height, not aspectRatio: after the queue empties the cover was left squeezed by the layout.
@@ -56,11 +96,31 @@ export function PlayingTab({ s, status, run, goSend }: Props) {
         )}
       </View>
 
-      <View style={{ gap: 2 }}>
-        <Text style={styles.title} numberOfLines={2}>
-          {p.title || 'Adsız'}
-        </Text>
-        <Text style={styles.sub}>{p.paused ? 'Duraklatıldı' : 'Oynatılıyor'}</Text>
+      <View style={styles.titleRow}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={styles.title} numberOfLines={2} maxFontSizeMultiplier={1.4}>
+            {p.title || 'Adsız'}
+          </Text>
+          <Text style={styles.sub} maxFontSizeMultiplier={1.4} accessibilityLiveRegion="polite">
+            {copied === item ? 'Bağlantı kopyalandı' : p.paused ? 'Duraklatıldı' : 'Oynatılıyor'}
+          </Text>
+        </View>
+        {url ? (
+          <Pressable
+            onPress={() => {
+              tick();
+              Clipboard.setStringAsync(url).then(
+                () => setCopied(item),
+                () => {},
+              );
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Bağlantıyı kopyala"
+            style={({ pressed }) => [styles.nextBtn, pressed && { backgroundColor: c.keyHi }]}
+          >
+            <Ionicons name="copy-outline" size={22} color={c.led} />
+          </Pressable>
+        ) : null}
       </View>
 
       <View>
@@ -75,18 +135,26 @@ export function PlayingTab({ s, status, run, goSend }: Props) {
           onCommit={v => run(k => seekTo(k, v))}
         />
         <View style={styles.times}>
-          <Text style={styles.time}>{clock(p.time)}</Text>
-          <Text style={styles.time}>{live ? 'canlı yayın' : `-${clock(p.total - p.time)}`}</Text>
+          <Text style={styles.time} maxFontSizeMultiplier={1.4}>
+            {clock(p.time)}
+          </Text>
+          <Text style={styles.time} maxFontSizeMultiplier={1.4}>{live ? 'canlı yayın' : `-${clock(p.total - p.time)}`}</Text>
         </View>
       </View>
 
       <View style={styles.transport}>
         <Key icon="stop" label="Durdur" size={48} onPress={() => run(remote.stop)} />
-        <Key icon="play-back" label="30 saniye geri" size={56} onPress={() => run(remote.back30)} />
+        <Key icon="play-back" label="30 saniye geri" size={56} onPress={() => run(remote.back30)} onLongPress={() => run(k => chapterStep(k, 'previous'))} hint="Basılı tutunca önceki bölüm" />
         <Key icon={p.paused ? 'play' : 'pause'} label={p.paused ? 'Oynat' : 'Duraklat'} size={76} primary onPress={() => run(remote.playPause)} />
-        <Key icon="play-forward" label="30 saniye ileri" size={56} onPress={() => run(remote.fwd30)} />
+        <Key icon="play-forward" label="30 saniye ileri" size={56} onPress={() => run(remote.fwd30)} onLongPress={() => run(k => chapterStep(k, 'next'))} hint="Basılı tutunca sonraki bölüm" />
         <Key icon="information-circle-outline" label="Bilgi" size={48} onPress={() => run(remote.info)} />
       </View>
+
+      {queued ? null : (
+        <Text style={styles.hint} maxFontSizeMultiplier={1.3}>
+          {'±30 sn tuşlarını basılı tut: bölüm atla'}
+        </Text>
+      )}
 
       <View style={styles.tracks}>
         <TrackButton
@@ -95,7 +163,22 @@ export function PlayingTab({ s, status, run, goSend }: Props) {
           onPress={() => setMenu('sub')}
         />
         <TrackButton icon="musical-notes-outline" label={`Ses: ${nameOf(p.audios, p.audio) || '–'}`} onPress={() => setMenu('audio')} />
+        {live ? null : <TrackButton compact icon="speedometer-outline" label={`${rate}x`} a11y={`Oynatma hızı: ${rate}x`} onPress={openSpeed} />}
       </View>
+      {menu === 'speed' ? (
+        <Picker<number>
+          title="Oynatma hızı"
+          value={rate}
+          options={SPEEDS.map(v => ({ value: v, label: v === 1 ? 'Normal (1x)' : `${v}x` }))}
+          onPick={v =>
+            run(async k => {
+              await setPlaybackSpeed(k, v);
+              setSpeed(keepSpeed({ item, value: v }));
+            })
+          }
+          onClose={() => setMenu(null)}
+        />
+      ) : null}
       {menu === 'sub' ? (
         <Picker<number | 'off' | 'on'>
           title="Altyazı"
@@ -145,23 +228,23 @@ export function PlayingTab({ s, status, run, goSend }: Props) {
             onCommit={v => run(k => remote.setVolume(k, v))}
           />
         </View>
-        <Text style={[styles.time, { width: 30, textAlign: 'right' }]}>{Math.round(status?.volume ?? 0)}</Text>
+        <Text style={[styles.time, { width: 30, textAlign: 'right' }]} maxFontSizeMultiplier={1.2} numberOfLines={1}>{Math.round(status?.volume ?? 0)}</Text>
       </View>
 
       {status?.next.length ? (
         <View style={{ flex: 1, minHeight: 140, gap: 4 }}>
           <View style={styles.nextHead}>
-            <Text style={[styles.sub, { flex: 1, fontWeight: '600' }]}>{`Sıradakiler (${status.next.length})`}</Text>
+            <Text style={[styles.sub, { flex: 1, fontWeight: '600' }]} maxFontSizeMultiplier={1.4}>{`Sıradakiler (${status.next.length})`}</Text>
             <Pressable
               onPress={() => {
                 tick();
-                run(clearUpNext);
+                askClear();
               }}
               hitSlop={8}
               accessibilityRole="button"
               style={styles.nextBtn}
             >
-              <Text style={styles.clear}>Sırayı temizle</Text>
+              <Text style={styles.clear} maxFontSizeMultiplier={1.4}>Sırayı temizle</Text>
             </Pressable>
           </View>
           <ScrollView style={{ flex: 1 }}>
@@ -177,7 +260,7 @@ export function PlayingTab({ s, status, run, goSend }: Props) {
                   style={({ pressed }) => [styles.nextItem, pressed && { backgroundColor: c.keyHi }]}
                 >
                   <Ionicons name="play-outline" size={18} color={c.led} />
-                  <Text style={styles.nextText} numberOfLines={1}>
+                  <Text style={styles.nextText} numberOfLines={1} maxFontSizeMultiplier={1.6}>
                     {q.label}
                   </Text>
                 </Pressable>
@@ -207,7 +290,9 @@ const nameOf = (tracks: { index: number; language: string; name: string }[], ind
   return t ? langName(t.language) || t.name : '';
 };
 
-function TrackButton({ icon, label, onPress }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void }) {
+type TrackProps = { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void; compact?: boolean; a11y?: string };
+
+function TrackButton({ icon, label, onPress, compact, a11y }: TrackProps) {
   return (
     <Pressable
       onPress={() => {
@@ -215,10 +300,11 @@ function TrackButton({ icon, label, onPress }: { icon: keyof typeof Ionicons.gly
         onPress();
       }}
       accessibilityRole="button"
-      style={({ pressed }) => [styles.track, pressed && { backgroundColor: c.keyHi }]}
+      accessibilityLabel={a11y}
+      style={({ pressed }) => [styles.track, compact && styles.trackCompact, pressed && { backgroundColor: c.keyHi }]}
     >
       <Ionicons name={icon} size={18} color={c.muted} />
-      <Text style={styles.trackText} numberOfLines={1}>
+      <Text style={[styles.trackText, compact && { flex: 0 }]} numberOfLines={1} maxFontSizeMultiplier={1.3}>
         {label}
       </Text>
     </Pressable>
@@ -228,6 +314,7 @@ function TrackButton({ icon, label, onPress }: { icon: keyof typeof Ionicons.gly
 const styles = StyleSheet.create({
   tracks: { flexDirection: 'row', gap: 10 },
   track: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 14, borderRadius: 12, backgroundColor: c.key },
+  trackCompact: { flex: 0, gap: 6, paddingHorizontal: 12 },
   trackText: { flex: 1, color: c.ink, fontSize: 14 },
   wrap: { flex: 1, gap: 16, padding: 20, paddingBottom: 8 },
   art: {
@@ -240,6 +327,8 @@ const styles = StyleSheet.create({
   },
   title: { color: c.ink, fontSize: 22, fontWeight: '700', letterSpacing: -0.3 },
   sub: { color: c.muted, fontSize: 14 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  hint: { color: c.muted, fontSize: 12, textAlign: 'center', marginTop: -10 },
   times: { flexDirection: 'row', justifyContent: 'space-between', marginTop: -4, paddingHorizontal: 16 },
   time: { color: c.muted, fontSize: 13, fontVariant: ['tabular-nums'] },
   transport: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },

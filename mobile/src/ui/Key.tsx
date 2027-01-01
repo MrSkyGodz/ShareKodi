@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet } from 'react-native';
 import { c } from '../theme';
-import { tick } from './feedback';
+import { bump, tick } from './feedback';
 
 type Props = {
   icon: keyof typeof Ionicons.glyphMap;
@@ -9,16 +9,26 @@ type Props = {
   onPress: () => void;
   size?: number;
   primary?: boolean;
+  onLongPress?: () => void;
+  hint?: string;
 };
 
-export function Key({ icon, label, onPress, size = 52, primary }: Props) {
+export function Key({ icon, label, onPress, size = 52, primary, onLongPress, hint }: Props) {
   return (
     <Pressable
       onPress={() => {
         tick();
         onPress();
       }}
+      onLongPress={
+        onLongPress &&
+        (() => {
+          bump();
+          onLongPress();
+        })
+      }
       accessibilityLabel={label}
+      accessibilityHint={hint}
       accessibilityRole="button"
       hitSlop={6}
       style={({ pressed }) => [

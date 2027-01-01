@@ -6,13 +6,17 @@ import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } fro
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { saveVisit } from './src/history';
 import { HistoryTab } from './src/ui/HistoryTab';
-import { KodiSettings, KodiStatus, kodiStatus, openVideo, pageUrl, resolveLink } from './src/kodi';
+import { parseFound } from './src/finder/finds';
+import { playFound } from './src/finder/play';
+import { KodiSettings, KodiStatus, blockedLink, kodiStatus, onLangApplied, openVideo, pageUrl, resolveLink } from './src/kodi';
+import { langNote } from './src/langNote';
 import { useSettings } from './src/settings';
 import { c } from './src/theme';
 import { NONE, Note } from './src/ui/common';
 import { tick } from './src/ui/feedback';
 import { useKeyboardVisible } from './src/ui/keyboard';
 import { BrowserBar, Finder, FinderStatus } from './src/ui/Finder';
+import { Offline } from './src/ui/Offline';
 import { PlayingTab } from './src/ui/PlayingTab';
 import { RemoteTab } from './src/ui/RemoteTab';
 import { SendTab } from './src/ui/SendTab';
@@ -43,6 +47,8 @@ export default function App() {
   const [browserOpen, setBrowserOpen] = useState(true); // false: put away after a send, still loaded
   const [showSignal, setShowSignal] = useState(0);
   const busy = useRef(false);
+  const [failure, setFailure] = useState(''); // why Kodi counts as unreachable
+  const fails = useRef(0);
 
   // First run (no Kodi yet) opens the settings, which start looking for Kodi on the network.
   const showSettings = settingsOpen || (loaded && !settings.host);
@@ -54,8 +60,12 @@ export default function App() {
     try {
       setStatus(await kodiStatus(settings));
       setOnline(true);
-    } catch {
-      setOnline(false);
+      fails.current = 0;
+    } catch (e: any) {
+      // While connected one failed poll is a hiccup (a video changing), two are an outage.
+      const n = ++fails.current;
+      setFailure(e.message);
+      setOnline(was => (was && n < 2 ? was : false));
     } finally {
       busy.current = false;
     }
@@ -71,6 +81,8 @@ export default function App() {
     };
   }, [refresh, showSettings]);
 
+  useEffect(() => onLangApplied(changes => setToast(langNote(changes))), []);
+
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(''), 3500);
@@ -84,6 +96,11 @@ export default function App() {
   };
 
   const send = async (raw: string) => {
+    if (blockedLink(raw)) {
+      setTab('send');
+      setSendNote({ kind: 'err', text: 'Güvenlik için açılmadı: eklenti (plugin://) bağlantılarından yalnızca YouTube kabul edilir.' });
+      return;
+    }
     const r = resolveLink(raw);
     if (!r) {
       const url = pageUrl(raw);
@@ -101,7 +118,11 @@ export default function App() {
     }
     setSendNote({ kind: 'idle', text: 'Gönderiliyor…' });
     try {
-      await openVideo(settings, r.file);
+      // A direct video link goes the way a found video does: through the helper when there is one.
+      // One with Kodi's own "|Header=value" tail is left as it is.
+      const direct = r.file.includes('|') ? null : parseFound({ t: 'found', url: r.file });
+      if (direct) await playFound(settings, direct, []);
+      else await openVideo(settings, r.file);
       saveVisit({ id: Date.now(), page: raw.trim(), title: r.label, at: Date.now(), items: [] });
       setSendNote({ kind: 'ok', text: `${r.label} Kodi'de açıldı.` });
       setLink('');
@@ -182,14 +203,17 @@ export default function App() {
                 onSave={async next => {
                   await save(next);
                   setOnline(null);
+                  fails.current = 0;
                   setSettingsOpen(false);
                   setTab('playing');
                 }}
               />
+            ) : online === false && (tab === 'playing' || tab === 'remote') ? (
+              <Offline message={failure} onRetry={refresh} onSettings={() => setSettingsOpen(true)} />
             ) : tab === 'playing' ? (
               <PlayingTab s={settings} status={status} run={run} goSend={() => setTab('send')} />
             ) : tab === 'remote' ? (
-              <RemoteTab run={run} />
+              <RemoteTab run={run} onSendLink={url => send(url)} />
             ) : tab === 'history' ? (
               <HistoryTab
                 s={settings}

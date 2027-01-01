@@ -10,7 +10,11 @@ import { HelperCard } from './HelperCard';
 import { LANG_KEYS, langName } from './lang';
 import { Picker } from './Picker';
 
-type Form = { host: string; port: string; user: string; pass: string };
+type Form = { host: string; port: string; user: string; pass: string; https?: boolean };
+type TextField = 'host' | 'port' | 'user';
+
+const HTTP_SETTING = '"HTTP üzerinden uzaktan kontrole izin ver"';
+const OTHERS_SETTING = '"Başka sistemlerdeki uygulamaların uzaktan kontrolüne izin ver"';
 
 // Kodi connection, with network discovery like the extension's options page.
 // Picking a found Kodi fills the form; nothing is saved until "Kaydet".
@@ -39,6 +43,7 @@ export function SettingsScreen({
     port: Number(f.port) || 8080,
     user: f.user.trim(),
     pass: f.pass,
+    https: !!f.https || /^\s*https:/i.test(f.host),
   });
 
   const test = async (f: Form = form) => {
@@ -59,6 +64,7 @@ export function SettingsScreen({
     let n = 0;
     await scan({
       port,
+      https: !!form.https,
       savedHost: form.host,
       stop: () => stop.current,
       onStep: setStep,
@@ -72,8 +78,8 @@ export function SettingsScreen({
     setStep(
       n
         ? ''
-        : "Kodi bulunamadı. Kodi açık ve bu telefonla aynı ağda mı? Kodi'de Ayarlar → Hizmetler → Kontrol altında " +
-            '"HTTP üzerinden uzaktan kontrole izin ver" ve "Başka sistemlerdeki uygulamaların uzaktan kontrolüne izin ver" açık olmalı. ' +
+        : "Kodi bulunamadı. Kodi açık ve bu telefonla aynı ağda mı? Kodi'de Ayarlar → Hizmetler → Kontrol: " +
+            `önce bir şifre belirleyin (kullanıcı adı: kodi), sonra ${HTTP_SETTING} ve ${OTHERS_SETTING} seçeneklerini açın. ` +
             `İkincisi kapalıysa Kodi yalnızca ${port} portunda aranır: Kodi'nin web portu farklıysa yukarıya yazıp tekrar ara ya da adresi elle gir.`,
     );
   };
@@ -99,7 +105,7 @@ export function SettingsScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const field = (key: keyof Form, label: string, extra: object = {}) => (
+  const field = (key: TextField, label: string, extra: object = {}) => (
     <View style={{ gap: 6 }}>
       <Label>{label}</Label>
       <TextInput
@@ -170,6 +176,20 @@ export function SettingsScreen({
             accessibilityLabel="Şifre"
           />
         </View>
+        <View style={styles.switchRow}>
+          <Text style={[ui.help, { flex: 1 }]}>
+            {'HTTPS (yalnızca Kodi ya da önündeki sunucu HTTPS kullanıyorsa; telefonun tanıdığı bir sertifika gerekir)'}
+          </Text>
+          <Switch
+            value={!!form.https}
+            onValueChange={v => {
+              tick();
+              setForm({ ...form, https: v });
+            }}
+            trackColor={{ true: c.led, false: c.edge }}
+            accessibilityLabel="HTTPS"
+          />
+        </View>
         <View style={ui.row}>
           <Button title="Bağlantıyı test et" onPress={() => test()} />
           <Button title="Kaydet" primary flex onPress={() => onSave(parsed())} />
@@ -234,7 +254,7 @@ export function SettingsScreen({
       ) : null}
 
       <Text style={[ui.help, { paddingHorizontal: 4 }]}>
-        {'Kodi\'de: Ayarlar → Hizmetler → Kontrol → "HTTP üzerinden uzaktan kontrole izin ver". ' +
+        {`Kodi'de: Ayarlar → Hizmetler → Kontrol → şifre belirleyin (kullanıcı adı: kodi), ${HTTP_SETTING} ve ${OTHERS_SETTING}. ` +
           'Tarama sırasında şifre gönderilmez.'}
       </Text>
     </ScrollView>

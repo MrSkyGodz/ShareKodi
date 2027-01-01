@@ -10,6 +10,8 @@ import { tick } from './feedback';
 import { Key } from './Key';
 
 const POLL_MS = 3000;
+const WAIT_POLL_MS = 2000; // while Kodi reads the repository
+const GIVE_UP_MS = 60000;
 
 const TEXT: Record<StepId, { title: string; body: string }> = {
   unknown: {
@@ -26,7 +28,7 @@ const TEXT: Record<StepId, { title: string; body: string }> = {
   },
   helper: {
     title: "ShareKodi Helper'ı kur",
-    body: 'Kodi’deki depolar açılır: ShareKodi Repository → Video eklentileri → ShareKodi Helper → Yükle → Tamam.',
+    body: "Dokunun; TV'de Evet deyin.",
   },
 };
 
@@ -48,12 +50,23 @@ export function HelperCard({ s }: { s: KodiSettings }) {
       .finally(() => (busy.current = false));
   };
   const refresh = useEffectEvent(load);
+  // Only the helper is left and Kodi can't offer it yet.
+  const waiting = open && !!state?.repo && !state.installed && !state.available;
+  const [gaveUp, setGaveUp] = useState(false);
   useEffect(() => {
     refresh();
     if (!open) return;
-    const id = setInterval(() => refresh(), POLL_MS);
+    const id = setInterval(() => refresh(), waiting ? WAIT_POLL_MS : POLL_MS);
     return () => clearInterval(id);
-  }, [open, s]);
+  }, [open, s, waiting]);
+  useEffect(() => {
+    if (!waiting) return;
+    const t = setTimeout(() => setGaveUp(true), GIVE_UP_MS);
+    return () => {
+      clearTimeout(t);
+      setGaveUp(false);
+    };
+  }, [waiting]);
 
   const act = async (fn: () => Promise<unknown>, text: string) => {
     tick();
@@ -103,10 +116,17 @@ export function HelperCard({ s }: { s: KodiSettings }) {
       case 'repo':
         return <Button title="Eklentiler ekranını aç" onPress={() => act(() => setup.openInstall(s), "Televizyonda: Tamam → ShareKodi → repository.sharekodi.")} />;
       case 'helper':
-        return state?.installed ? (
-          <Button title="Etkinleştir" primary onPress={() => act(() => setup.enable(s), '')} />
+        if (state?.installed) return <Button title="Etkinleştir" primary onPress={() => act(() => setup.enable(s), '')} />;
+        if (state?.available) return <Button title="Helper'ı kur" primary onPress={() => act(() => setup.install(s), "TV'de Evet deyin.")} />;
+        return gaveUp ? (
+          <View style={{ gap: 10 }}>
+            <Text style={styles.help}>
+              {"Helper depoda görünmedi. Kodi internete bağlı mı? Depoları açıp ShareKodi Repository → Video eklentileri → ShareKodi Helper → Yükle'yi seçin."}
+            </Text>
+            <Button title="Depoları aç" onPress={() => act(() => setup.openRepo(s), 'Televizyonda: ShareKodi Repository → Video eklentileri → ShareKodi Helper → Yükle.')} />
+          </View>
         ) : (
-          <Button title="Depoları aç" onPress={() => act(() => setup.openRepo(s), 'Televizyonda: ShareKodi Repository → Video eklentileri → ShareKodi Helper → Yükle → Tamam.')} />
+          <Text style={styles.help}>Kodi depoyu okuyor...</Text>
         );
     }
   };
@@ -155,9 +175,11 @@ export function HelperCard({ s }: { s: KodiSettings }) {
                 </View>
                 {now ? (
                   <View style={{ gap: 10 }}>
-                    <Text style={styles.help}>
-                      {id === 'helper' && state?.installed ? "Yardımcı kurulu ama Kodi'de kapalı." : TEXT[id].body}
-                    </Text>
+                    {id === 'helper' && !state?.installed && !state?.available ? null : (
+                      <Text style={styles.help}>
+                        {id === 'helper' && state?.installed ? "Yardımcı kurulu ama Kodi'de kapalı." : TEXT[id].body}
+                      </Text>
+                    )}
                     {id === 'source' ? <Text style={styles.url}>{REPO_URL}</Text> : null}
                     {actions(id)}
                   </View>

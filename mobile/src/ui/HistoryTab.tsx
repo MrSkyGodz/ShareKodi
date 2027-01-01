@@ -1,12 +1,16 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Found, SUBTITLE, describe, quality, shortUrl, subtitles } from '../finder/finds';
 import { playFound } from '../finder/play';
-import { Visit, clearHistory, useHistory } from '../history';
+import { Visit, applyRetention, clearHistory, useHistory } from '../history';
 import type { KodiSettings } from '../kodi';
+import { HISTORY_HOURS_DEFAULT, HISTORY_HOURS_KEY, HISTORY_KEEP, usePref } from '../prefs';
+import { pruneVisits, searchVisits } from '../pure';
 import { c } from '../theme';
 import { Button, Card, ui } from './common';
 import { tick } from './feedback';
+import { Picker } from './Picker';
 
 type Props = {
   s: KodiSettings;
@@ -34,6 +38,52 @@ function host(url: string) {
 // Past visits with what they found, newest first; a find goes to Kodi again with one tap.
 export function HistoryTab({ s, onOpen, onSent, onError, onNote }: Props) {
   const visits = useHistory();
+  const [query, setQuery] = useState('');
+  const [keep, setKeep] = usePref<string>(HISTORY_HOURS_KEY, HISTORY_HOURS_DEFAULT);
+  const [picking, setPicking] = useState(false);
+  const found = searchVisits(visits, query);
+
+  const chooseKeep = (v: string) => {
+    const apply = () => {
+      setKeep(v);
+      applyRetention(Number(v));
+    };
+    // A shorter time deletes for good: ask first when it would. (An event handler: the clock is fine here.)
+    const lost = visits.length - pruneVisits(visits, Number(v), Date.now()).length;
+    if (!lost) return apply();
+    Alert.alert('Geçmiş silinecek', `${lost} kayıt kalıcı olarak silinecek.`, [
+      { text: 'İptal', style: 'cancel' },
+      { text: 'Temizle', style: 'destructive', onPress: apply },
+    ]);
+  };
+
+  const askClear = () =>
+    Alert.alert('Geçmişi temizle', 'Tüm geçmiş kalıcı olarak silinsin mi?', [
+      { text: 'İptal', style: 'cancel' },
+      { text: 'Temizle', style: 'destructive', onPress: () => clearHistory() },
+    ]);
+
+  const retention = (
+    <>
+      <Pressable
+        onPress={() => {
+          tick();
+          setPicking(true);
+        }}
+        accessibilityRole="button"
+        style={({ pressed }) => [styles.keep, pressed && { backgroundColor: c.keyHi }]}
+      >
+        <Text style={[ui.help, { flex: 1 }]} maxFontSizeMultiplier={1.4}>
+          Geçmişi sakla
+        </Text>
+        <Text style={styles.keepValue} maxFontSizeMultiplier={1.4}>
+          {HISTORY_KEEP.find(o => o.value === keep)?.label}
+        </Text>
+        <Ionicons name="chevron-down" size={16} color={c.muted} />
+      </Pressable>
+      {picking ? <Picker<string> title="Geçmişi sakla" value={keep} options={HISTORY_KEEP} onPick={chooseKeep} onClose={() => setPicking(false)} /> : null}
+    </>
+  );
 
   const send = async (v: Visit, f: Found, queue = false) => {
     tick();
@@ -50,15 +100,42 @@ export function HistoryTab({ s, onOpen, onSent, onError, onNote }: Props) {
     return (
       <View style={styles.page}>
         <Card>
-          <Text style={ui.help}>{'Henüz geçmiş yok. Gönderdiğin bağlantılar ve sayfalarda bulunan videolar burada görünür; yalnızca bu telefonda tutulur.'}</Text>
+          <Text style={ui.help}>
+            {keep === '0'
+              ? 'Geçmiş kapalı. Aşağıdan ne kadar tutulacağını seçebilirsin.'
+              : 'Henüz geçmiş yok. Gönderdiğin bağlantılar ve sayfalarda bulunan videolar burada görünür; yalnızca bu telefonda tutulur.'}
+          </Text>
         </Card>
+        {retention}
       </View>
     );
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.page} keyboardDismissMode="on-drag">
-      {visits.map(v => {
+    <ScrollView contentContainerStyle={styles.page} keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled">
+      <View style={styles.search}>
+        <Ionicons name="search" size={18} color={c.muted} />
+        <TextInput
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Geçmişte ara (başlık, site, adres)"
+          placeholderTextColor={c.muted}
+          autoCorrect={false}
+          autoCapitalize="none"
+          returnKeyType="search"
+          accessibilityLabel="Geçmişte ara"
+          maxFontSizeMultiplier={1.4}
+          style={styles.searchInput}
+        />
+        {query ? (
+          <Pressable onPress={() => setQuery('')} accessibilityRole="button" accessibilityLabel="Aramayı temizle" style={styles.icon}>
+            <Ionicons name="close" size={20} color={c.muted} />
+          </Pressable>
+        ) : null}
+      </View>
+      {retention}
+      {found.length ? null : <Text style={ui.help}>Aramaya uyan kayıt yok.</Text>}
+      {found.map(v => {
         const videos = v.items.filter(f => f.kind !== SUBTITLE);
         return (
           <Card key={v.id} gap={8}>
@@ -91,10 +168,10 @@ export function HistoryTab({ s, onOpen, onSent, onError, onNote }: Props) {
               >
                 <View style={{ flex: 1, gap: 4 }}>
                   <View style={styles.chips}>
-                    <Text style={styles.badge}>{f.kind}</Text>
-                    {quality(f) ? <Text style={styles.chip}>{quality(f)}</Text> : null}
+                    <Text style={styles.badge} maxFontSizeMultiplier={1.4}>{f.kind}</Text>
+                    {quality(f) ? <Text style={styles.chip} maxFontSizeMultiplier={1.4}>{quality(f)}</Text> : null}
                   </View>
-                  <Text style={styles.itemText} numberOfLines={1} ellipsizeMode="head">
+                  <Text style={styles.itemText} maxFontSizeMultiplier={1.6} numberOfLines={1} ellipsizeMode="head">
                     {shortUrl(f.url)}
                   </Text>
                 </View>
@@ -120,7 +197,7 @@ export function HistoryTab({ s, onOpen, onSent, onError, onNote }: Props) {
         title="Geçmişi temizle"
         onPress={() => {
           tick();
-          clearHistory();
+          askClear();
         }}
       />
     </ScrollView>
@@ -128,6 +205,10 @@ export function HistoryTab({ s, onOpen, onSent, onError, onNote }: Props) {
 }
 
 const styles = StyleSheet.create({
+  search: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: c.key, borderRadius: 12, paddingLeft: 14 },
+  searchInput: { flex: 1, minHeight: 48, color: c.ink, fontSize: 16 },
+  keep: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 14, borderRadius: 12 },
+  keepValue: { color: c.ink, fontSize: 14, fontWeight: '600' },
   page: { padding: 16, gap: 12, paddingBottom: 32 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   title: { color: c.ink, fontSize: 16, fontWeight: '700' },

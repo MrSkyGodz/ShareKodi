@@ -14,11 +14,11 @@ const PROBE_TIMEOUT = 1500;
 const CONCURRENCY = 48;
 
 // open: true = Kodi answered "pong" (no password), false = it asks for one (realm XBMC/Kodi).
-export async function probe(host: string, port: number): Promise<Found | null> {
+export async function probe(host: string, port: number, https = false): Promise<Found | null> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), PROBE_TIMEOUT);
   try {
-    const res = await fetch(`http://${host}:${port}/jsonrpc`, {
+    const res = await fetch(`${https ? 'https' : 'http'}://${host}:${port}/jsonrpc`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'JSONRPC.Ping' }),
@@ -84,8 +84,8 @@ export function probeWs(host: string): Promise<Found | null> {
 }
 
 // Both ways at once; the WebSocket's answer wins, as it knows the web port.
-async function probeBoth(host: string, port: number): Promise<Found | null> {
-  const [web, ws] = await Promise.all([probe(host, port), probeWs(host)]);
+async function probeBoth(host: string, port: number, https?: boolean): Promise<Found | null> {
+  const [web, ws] = await Promise.all([probe(host, port, https), probeWs(host)]);
   return ws ?? web;
 }
 
@@ -121,6 +121,7 @@ export async function subnets(savedHost: string): Promise<string[]> {
 // When the phone's own subnet holds a Kodi, the common guesses are skipped.
 export async function scan(opts: {
   port: number;
+  https?: boolean;
   savedHost: string;
   stop: () => boolean;
   onFound: (f: Found) => void;
@@ -134,12 +135,12 @@ export async function scan(opts: {
     opts.onFound(f);
   };
   onStep('Bilinen adlar deneniyor…');
-  await pool(HOSTNAMES, h => probeBoth(h, port), stop, onFound);
+  await pool(HOSTNAMES, h => probeBoth(h, port, opts.https), stop, onFound);
   const nets = await subnets(opts.savedHost);
   for (const [i, net] of nets.entries()) {
     if (stop() || (i > 0 && seen.size)) break;
     onStep(`${net}.x taranıyor (port ${port})…`);
     const hosts = Array.from({ length: 254 }, (_, i) => `${net}.${i + 1}`);
-    await pool(hosts, h => probeBoth(h, port), stop, onFound);
+    await pool(hosts, h => probeBoth(h, port, opts.https), stop, onFound);
   }
 }

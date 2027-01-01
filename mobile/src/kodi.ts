@@ -2,11 +2,23 @@
 
 import { langPrefsApply } from './langprefs';
 
+export type LangChange = { what: 'audio' | 'sub' | 'subOff' | 'subMissing'; lang?: string };
+
+// The preferences are applied in the background, long after the send returned: the app listens here.
+let langListener: (changes: LangChange[]) => void = () => {};
+export function onLangApplied(listener: (changes: LangChange[]) => void) {
+  langListener = listener;
+  return () => {
+    langListener = () => {};
+  };
+}
+
 export type KodiSettings = {
   host: string;
   port: number;
   user: string;
   pass: string;
+  https?: boolean; // Kodi (or a proxy in front of it) serves its web port over TLS
   fileSize?: boolean; // read video files' resolution (off only when set to false)
   // Picked once a video has opened, as in the extension: '' keeps what Kodi chose.
   audioLang?: string; // a langprefs.ts LANGS key
@@ -20,6 +32,8 @@ function base64(text: string): string {
   return btoa(String.fromCharCode(...new TextEncoder().encode(text)));
 }
 
+const baseUrl = (s: KodiSettings) => `${s.https ? 'https' : 'http'}://${s.host}:${s.port}`;
+
 export async function kodiRpc<T = any>(s: KodiSettings, method: string, params?: object): Promise<T> {
   if (!s.host) throw new KodiError('Kodi adresi girilmedi.');
   const headers: Record<string, string> = { 'Content-Type': 'application/json', ...authHeaders(s) };
@@ -28,7 +42,7 @@ export async function kodiRpc<T = any>(s: KodiSettings, method: string, params?:
   const timer = setTimeout(() => ctrl.abort(), 6000);
   let res: Response;
   try {
-    res = await fetch(`http://${s.host}:${s.port}/jsonrpc`, {
+    res = await fetch(`${baseUrl(s)}/jsonrpc`, {
       method: 'POST',
       headers,
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
@@ -79,14 +93,24 @@ export function pageUrl(raw: string): string | null {
   return raw.trim().match(/https?:\/\/\S+/i)?.[0] ?? null;
 }
 
+// The link inside shared text, which often wraps it in a title.
+const linkIn = (raw: string) => raw.trim().match(/https?:\/\/\S+/i)?.[0] ?? raw.trim();
+
+// Another app can share text: a plugin:// address would run any Kodi add-on with its
+// parameters, so only YouTube's is taken from shared or typed input.
+export function blockedLink(raw: string): boolean {
+  const url = linkIn(raw);
+  return /^plugin:/i.test(url) && !/^plugin:\/\/plugin\.video\.youtube\//i.test(url);
+}
+
 // What Kodi should open for a shared link, or null when the page itself has to be searched
 // for its video (the in-app browser, src/ui/Finder.tsx).
 export function resolveLink(raw: string): Resolved | null {
-  const text = raw.trim();
-  const url = text.match(/https?:\/\/\S+/i)?.[0] ?? text; // shared text often wraps the link
+  if (blockedLink(raw)) return null;
+  const url = linkIn(raw);
   const yt = youtubeId(url);
   if (yt) return { file: `plugin://plugin.video.youtube/play/?video_id=${yt}`, label: 'YouTube' };
-  if (/^(https?|plugin|rtmp|rtsp):\/\//i.test(url) && (MEDIA_RE.test(url) || url.startsWith('plugin://'))) {
+  if (/^(https?|plugin|rtmp|rtsp):\/\//i.test(url) && (MEDIA_RE.test(url) || /^plugin:/i.test(url))) {
     return { file: url, label: 'Video bağlantısı' };
   }
   return null;
@@ -126,7 +150,11 @@ async function openVideoNow(s: KodiSettings, file: string, queue: boolean, label
   await openNow(s, file, queue);
   if (!queue && !prefsByHelper && (s.audioLang || s.subLang)) {
     const prefs = { audioLang: s.audioLang || '', subLang: s.subLang || '', subOnlyIfForeign: s.subOnlyIfForeign !== false };
-    langPrefsApply((m: string, p?: object) => kodiRpc(s, m, p), prefs).catch(() => {}); // best effort, in the background
+    langPrefsApply((m: string, p?: object) => kodiRpc(s, m, p), prefs)
+      .then(changes => {
+        if (changes.length) langListener(changes as LangChange[]);
+      })
+      .catch(() => {}); // best effort, in the background
   }
 }
 
@@ -265,7 +293,7 @@ function artUrl(s: KodiSettings, it: any): string | null {
   const a = it?.art || {};
   const src: string | undefined = a.poster || a.thumb || a['tvshow.poster'] || a.fanart || it?.thumbnail;
   if (!src || /^image:\/\/Default/i.test(src)) return null;
-  return `http://${s.host}:${s.port}/image/${encodeURIComponent(src)}`;
+  return `${baseUrl(s)}/image/${encodeURIComponent(src)}`;
 }
 
 export async function nowPlaying(s: KodiSettings): Promise<NowPlaying> {

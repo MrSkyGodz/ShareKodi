@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { KodiSettings, remote, sendText } from '../kodi';
 import { usePref } from '../prefs';
+import { isLink } from '../pure';
 import { c } from '../theme';
 import { DPad } from './DPad';
 import { tick } from './feedback';
@@ -19,7 +20,12 @@ const MOVE: Record<Dir, (s: KodiSettings) => Promise<unknown>> = {
 };
 
 // Layout B's remote tab: a touchpad or a round d-pad (the choice is remembered), and the menu keys.
-export function RemoteTab({ run }: { run: (fn: (s: KodiSettings) => Promise<unknown>) => void }) {
+type Props = {
+  run: (fn: (s: KodiSettings) => Promise<unknown>) => void;
+  onSendLink?: (url: string) => void; // a typed web address is played instead of typed
+};
+
+export function RemoteTab({ run, onSendLink }: Props) {
   const [mode, setMode] = usePref<Mode>('remoteMode', 'pad');
   const typing = useKeyboardVisible();
   const onMove = (d: Dir) => run(MOVE[d]);
@@ -29,7 +35,8 @@ export function RemoteTab({ run }: { run: (fn: (s: KodiSettings) => Promise<unkn
     const t = text.trim();
     if (!t) return;
     tick();
-    run(k => sendText(k, t));
+    if (onSendLink && isLink(t)) onSendLink(t);
+    else run(k => sendText(k, t));
     setText(''); // the phone's keyboard stays up for the next text
   };
 
@@ -52,7 +59,7 @@ export function RemoteTab({ run }: { run: (fn: (s: KodiSettings) => Promise<unkn
             accessibilityState={{ selected: mode === m }}
             style={[styles.segBtn, mode === m && styles.segOn]}
           >
-            <Text style={[styles.segText, mode === m && styles.segTextOn]}>{label}</Text>
+            <Text style={[styles.segText, mode === m && styles.segTextOn]} maxFontSizeMultiplier={1.4}>{label}</Text>
           </Pressable>
         ))}
       </View>
@@ -80,10 +87,11 @@ export function RemoteTab({ run }: { run: (fn: (s: KodiSettings) => Promise<unkn
           submitBehavior="submit"
           autoCorrect={false}
           accessibilityLabel="Kodi'ye gönderilecek yazı"
+          maxFontSizeMultiplier={1.4}
           style={styles.typeInput}
         />
-        <Pressable onPress={type} accessibilityRole="button" accessibilityLabel="Yazıyı gönder" style={styles.typeBtn}>
-          <Ionicons name="send" size={20} color={c.led} />
+        <Pressable onPress={type} accessibilityRole="button" accessibilityLabel={onSendLink && isLink(text) ? "Videoyu Kodi'de aç" : 'Yazıyı gönder'} style={styles.typeBtn}>
+          <Ionicons name={onSendLink && isLink(text) ? 'play' : 'send'} size={20} color={c.led} />
         </Pressable>
         {typing ? (
           <Pressable onPress={() => Keyboard.dismiss()} accessibilityRole="button" accessibilityLabel="Klavyeyi kapat" style={styles.typeBtn}>
