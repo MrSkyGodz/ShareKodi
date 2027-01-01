@@ -20,14 +20,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - run: npm ci
-      # Google Play needs a higher versionCode on every upload: the run number always grows.
-      - run: |
-          node -e '
-            const fs = require("fs"), c = JSON.parse(fs.readFileSync("app.json", "utf8"));
-            c.expo.android.versionCode = Number(process.env.GITHUB_RUN_NUMBER);
-            if (process.env.GITHUB_REF_TYPE === "tag") c.expo.version = process.env.GITHUB_REF_NAME.replace(/^v/, "");
-            fs.writeFileSync("app.json", JSON.stringify(c, null, 2));
-            console.log("version", c.expo.version, "versionCode", c.expo.android.versionCode);'
+      - run: node ../tools/set_version.mjs
       - run: npx expo prebuild -p android --no-install
       - run: ./gradlew assembleRelease bundleRelease --no-daemon -Dorg.gradle.jvmargs=-Xmx4g
         working-directory: mobile/android
@@ -63,6 +56,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: mobile/package-lock.json }
       - run: npm ci # eas-cli reads the app config, which needs the packages
+      - run: node ../tools/set_version.mjs # eas-cli uploads the edited app.json too
       - run: |
           set -o pipefail
           npx --yes eas-cli@latest build -p ios --profile ios-unsigned --non-interactive --wait --json > build.json
@@ -76,6 +70,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - run: node tools/set_version.mjs
       - run: python tools/build_extension_zip.py && python tools/build_kodi_zip.py
       - uses: actions/upload-artifact@v4
         with: { name: addons, path: 'dist/*.zip' }
