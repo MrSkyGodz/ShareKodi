@@ -205,9 +205,10 @@ export const tr = {
   // settings
   connected: 'Bağlandı: {name}',
   remote_off:
-    "{host} adresinde Kodi var ama HTTP üzerinden uzaktan kontrol kapalı. Şifre alanına Kodi için yeni bir şifre yaz ve \"Uzaktan kontrolü aç\"a bas; televizyonda onay sorusu çıkarsa Evet'i seç.",
+    "{host} adresinde Kodi var ama HTTP üzerinden uzaktan kontrol kapalı. Aşağıya Kodi için yeni bir şifre yaz ve \"Uzaktan kontrolü aç\"a bas: uygulama bunu Kodi'de açar. Televizyonda onay sorusu çıkarsa Evet'i seç.",
   remote_on: 'Uzaktan kontrolü aç',
-  remote_pass_needed: 'Önce şifre alanına Kodi için yeni bir şifre yaz.',
+  remote_pass_needed: 'Önce Kodi için yeni bir şifre yaz.',
+  remote_pass: 'Kodi için yeni şifre',
   remote_wait: "Televizyonda onay sorusu çıkarsa Evet'i seç…",
   remote_declined: "Uzaktan kontrol açılmadı. Televizyondaki soruda Evet'i seçip tekrar dene.",
   remote_fail: "Kodi'den yanıt alınamadı.",
@@ -481,9 +482,10 @@ export const en: Record<Key, string> = {
   scan_title: 'Kodis on the network',
   connected: 'Connected: {name}',
   remote_off:
-    'There is a Kodi at {host}, but remote control over HTTP is off. Type a new password for Kodi in the Password field and press "Turn on remote control"; if the TV asks to confirm, choose Yes.',
+    'There is a Kodi at {host}, but remote control over HTTP is off. Type a new password for Kodi below and press "Turn on remote control": the app turns it on in Kodi. If the TV asks to confirm, choose Yes.',
   remote_on: 'Turn on remote control',
-  remote_pass_needed: 'First type a new password for Kodi in the Password field.',
+  remote_pass_needed: 'First type a new password for Kodi.',
+  remote_pass: 'New password for Kodi',
   remote_wait: 'If the TV asks to confirm, choose Yes…',
   remote_declined: 'Remote control was not turned on. Choose Yes on the TV and try again.',
   remote_fail: 'No answer from Kodi.',

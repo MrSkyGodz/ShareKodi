@@ -110,7 +110,6 @@ export function SettingsScreen({
     setOffHost(f.off ? f.host : null);
     // nothing answers on the web port yet: no test, just how to turn it on
     if (f.off) {
-      passRef.current?.focus();
       setNote({
         kind: 'err',
         text: t('remote_off', { host: f.host }),
@@ -127,7 +126,6 @@ export function SettingsScreen({
     if (!offHost || busy) return;
     if (!form.pass) {
       setNote({ kind: 'err', text: t('remote_pass_needed') });
-      passRef.current?.focus();
       return;
     }
     setBusy(true);
@@ -217,6 +215,19 @@ export function SettingsScreen({
         {offHost ? (
           <>
             <NoteText note={note} />
+            <TextInput
+              style={ui.input}
+              value={form.pass}
+              onChangeText={v => setForm({ ...form, pass: v })}
+              placeholder={t('remote_pass')}
+              placeholderTextColor={c.muted}
+              secureTextEntry
+              autoFocus
+              autoCapitalize="none"
+              autoCorrect={false}
+              accessibilityLabel={t('remote_pass')}
+              onSubmitEditing={turnOn}
+            />
             <Button primary title={t('remote_on')} onPress={turnOn} />
           </>
         ) : null}
