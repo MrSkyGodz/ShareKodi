@@ -1,5 +1,5 @@
 import * as Clipboard from 'expo-clipboard';
-import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Keyboard, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { c } from '../theme';
 import { Button, Card, Label, Note, NoteText, ui } from './common';
 import { Key } from './Key';
@@ -8,6 +8,11 @@ type Props = { link: string; setLink: (v: string) => void; note: Note; onSend: (
 
 // Layout B's send tab. A link shared from another app also lands here.
 export function SendTab({ link, setLink, note, onSend }: Props) {
+  // The keyboard would cover the browser that may open for the link, and its list of videos.
+  const send = () => {
+    Keyboard.dismiss();
+    onSend();
+  };
   const paste = async () => {
     const text = await Clipboard.getStringAsync();
     if (text) setLink(text.trim());
@@ -27,12 +32,12 @@ export function SendTab({ link, setLink, note, onSend }: Props) {
             autoCorrect={false}
             keyboardType="url"
             returnKeyType="go"
-            onSubmitEditing={onSend}
+            onSubmitEditing={send}
             accessibilityLabel="Bağlantı"
           />
           <Key icon="clipboard-outline" label="Panodan yapıştır" size={48} onPress={paste} />
         </View>
-        <Button title="Kodi'de oynat" primary onPress={onSend} />
+        <Button title="Kodi'de oynat" primary onPress={send} />
         <NoteText note={note} />
       </Card>
       <View style={{ paddingHorizontal: 4 }}>
