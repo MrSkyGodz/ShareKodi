@@ -1,9 +1,10 @@
 // ShareKodi options: Kodi connection (with network discovery), helper add-on status,
 // audio / subtitle language, cookies and interface language. Everything saves on change.
 const $ = id => document.getElementById(id);
+// The Kodi connections themselves are kept by background.js (see "saved Kodis" there).
 const DEFAULTS = {
-  host: '', port: 8080, user: 'kodi', sendCookies: false, fileSize: true,
-  audioLang: '', subLang: '', subOnlyIfForeign: true, uiLang: '', https: false, historyHours: 24
+  sendCookies: false, fileSize: true,
+  audioLang: '', subLang: '', subOnlyIfForeign: true, uiLang: '', historyHours: 24
 };
 // Same codes as LANGS in background.js.
 const LANG_CODES = ['tr', 'en', 'de', 'fr', 'es', 'it', 'ru', 'ar', 'ja', 'ko', 'pt', 'nl'];
@@ -49,20 +50,121 @@ function fillSelects(s) {
 
 async function load() {
   const s = await chrome.storage.sync.get(DEFAULTS);
-  $('host').value = s.host;
-  $('port').value = s.port;
-  $('user').value = s.user;
-  // stored on this device only; until the background has moved it, it may still be in sync
-  $('pass').value = (await chrome.storage.local.get('pass')).pass ?? (await chrome.storage.sync.get({ pass: '' })).pass;
-  $('https').checked = s.https;
   $('sendCookies').checked = s.sendCookies;
   $('fileSize').checked = s.fileSize;
   $('subOnlyIfForeign').checked = s.subOnlyIfForeign;
   fillSelects(s);
+  const saved = await msg({ type: 'kodiList' });
+  showKodis(saved.ok ? saved.result : kodiState);
   return s;
 }
 
-async function save() {
+async function savePrefs() {
+  await chrome.storage.sync.set({
+    sendCookies: $('sendCookies').checked,
+    fileSize: $('fileSize').checked,
+    audioLang: $('audioLang').value,
+    subLang: $('subLang').value,
+    subOnlyIfForeign: $('subOnlyIfForeign').checked,
+    uiLang: $('uiLang').value,
+    historyHours: Number($('historyHours').value)
+  });
+}
+
+// ---------- saved Kodis: the form shows the selected one ----------
+
+let kodiState = { list: [], id: '', pass: '' };
+let editingId = ''; // the entry the form saves to; a new id while adding one
+
+function fillForm(k, pass = '') {
+  $('host').value = k?.host || '';
+  $('port').value = k?.port || 8080;
+  $('user').value = k ? k.user : 'kodi';
+  $('pass').value = pass;
+  $('https').checked = !!k?.https;
+}
+
+function showKodis(state) {
+  kodiState = state;
+  const k = state.list.find(x => x.id === state.id);
+  editingId = k?.id || crypto.randomUUID();
+  fillForm(k, state.pass);
+  renderKodis();
+}
+
+function renderKodis() {
+  $('saved').hidden = !kodiState.list.length;
+  $('kodis').replaceChildren(...kodiState.list.map(k => {
+    const name = `${k.host}:${k.port}`;
+    const li = document.createElement('li');
+    const pick = document.createElement('button');
+    pick.className = 'btn small addr';
+    pick.textContent = name;
+    pick.setAttribute('aria-pressed', String(k.id === editingId));
+    pick.onclick = () => switchKodi(k.id);
+    const del = document.createElement('button');
+    del.className = 'btn small';
+    del.textContent = t('opt_kodi_delete');
+    del.setAttribute('aria-label', t('opt_kodi_delete_label', { k: name }));
+    del.onclick = () => deleteKodi(k.id, name);
+    li.append(pick, del);
+    return li;
+  }));
+}
+
+// Nothing shown about the Kodi before applies to the next one.
+function resetKodiStatus() {
+  testSeq++;
+  stopWizard();
+  $('wizard').hidden = true;
+  $('helperStatus').textContent = t('opt_helper_unknown');
+  $('helperStatus').className = 'state';
+  $('connPill').textContent = '';
+  $('connPill').className = 'pill';
+  wizNote('');
+  setResult('');
+}
+
+async function kodiChange(message) {
+  const res = await msg(message);
+  if (!res.ok) { setResult(res.error, 'error'); return; }
+  resetKodiStatus();
+  showKodis(res.result);
+  testConnection({ quiet: true });
+}
+
+const switchKodi = id => kodiChange({ type: 'kodiSelect', id });
+
+async function deleteKodi(id, name) {
+  if (confirm(t('opt_kodi_confirm', { k: name }))) await kodiChange({ type: 'kodiDelete', id });
+}
+
+// An empty form; it is saved once it has an address.
+function newKodi() {
+  editingId = crypto.randomUUID();
+  fillForm();
+  resetKodiStatus();
+  renderKodis();
+}
+
+// Picked from a search: a saved one is selected; another address becomes a new entry
+// rather than replacing the Kodi in the form.
+async function useFound(host, port) {
+  const saved = kodiState.list.find(k => k.host === host && k.port === port);
+  if (saved) {
+    if (saved.id !== editingId) await switchKodi(saved.id);
+    return;
+  }
+  if (kodiState.list.some(k => k.id === editingId)) {
+    const https = $('https').checked;
+    newKodi();
+    $('https').checked = https;
+  }
+  $('host').value = host;
+  $('port').value = port;
+}
+
+async function saveConn() {
   // Accept "http://192.168.1.50:8080/" too: keep only the host part (an https:// address turns HTTPS on).
   const typed = $('host').value.trim();
   if (/^https:\/\//i.test(typed)) $('https').checked = true;
@@ -73,22 +175,16 @@ async function save() {
   if (m) { host = m[1]; port = Number(m[2]); }
   $('host').value = host;
   $('port').value = port;
+  if (!host) return;
 
-  await chrome.storage.local.set({ pass: $('pass').value });
-  // the sync copy stays this release: removing it would take the password from devices still on the old version
-  await chrome.storage.sync.set({
-    host,
-    port,
-    user: $('user').value.trim(),
-    https: $('https').checked,
-    sendCookies: $('sendCookies').checked,
-    fileSize: $('fileSize').checked,
-    audioLang: $('audioLang').value,
-    subLang: $('subLang').value,
-    subOnlyIfForeign: $('subOnlyIfForeign').checked,
-    uiLang: $('uiLang').value,
-    historyHours: Number($('historyHours').value)
+  const res = await msg({
+    type: 'kodiSave',
+    kodi: { id: editingId, host, port, user: $('user').value.trim(), https: $('https').checked },
+    pass: $('pass').value
   });
+  if (!res.ok) { setResult(res.error, 'error'); return; }
+  kodiState = res.result; // the form is left alone: it may be being typed into
+  renderKodis();
 }
 
 async function showHistoryCount() {
@@ -335,12 +431,13 @@ function remoteForm(li, host) {
     setResult(t('opt_remote_wait'));
     try {
       const r = await turnOnRemote(host, input.value);
+      await useFound(host, r.port);
       $('host').value = host;
       $('port').value = r.port;
       $('user').value = r.user;
       $('pass').value = input.value;
       $('https').checked = false;
-      await save();
+      await saveConn();
       li.remove();
       await new Promise(done => setTimeout(done, 1500)); // the web server takes a moment to start
       testConnection();
@@ -371,9 +468,8 @@ function showFound(results) {
     pick.textContent = t(r.off ? 'opt_remote_on' : 'opt_pick');
     pick.onclick = async () => {
       if (r.off) return remoteForm(li, r.host);
-      $('host').value = r.host;
-      $('port').value = r.port;
-      await save();
+      await useFound(r.host, r.port);
+      await saveConn();
       if (r.open) {
         toast(t('opt_picked_open', { host: r.host }));
         testConnection();
@@ -418,7 +514,7 @@ async function scan() {
   await search(['127.0.0.1', ...HOSTNAMES]);
 
   // an extension can't read this computer's address: the typed and the saved one stand in for it
-  for (const net of subnetsToScan($('subnet').value, [$('host').value])) {
+  for (const net of subnetsToScan($('subnet').value, [$('host').value, ...kodiState.list.map(k => k.host)])) {
     if (stopRequested) break;
     const answered = await search(subnetHosts(net), n => say(t('opt_scan_net', { net, port, n })));
     if (answered) break; // this is our network, no need to try the others
@@ -443,15 +539,29 @@ async function init() {
   // Save on every change; connection fields also re-test quietly.
   for (const id of ['host', 'port', 'user', 'pass', 'https']) {
     $(id).addEventListener('change', async () => {
-      await save();
+      await saveConn();
       toast(t('opt_saved'));
       testConnection({ quiet: true });
     });
   }
+  $('kodiAdd').onclick = () => {
+    newKodi();
+    setResult(t('opt_kodi_new'));
+    $('host').focus();
+  };
+  // switched from the popup while this page is open
+  chrome.storage.onChanged.addListener(async (changes, area) => {
+    if (area !== 'local' || !changes.kodiId || changes.kodiId.newValue === editingId) return;
+    const res = await msg({ type: 'kodiList' });
+    if (!res.ok || res.result.id === editingId) return;
+    resetKodiStatus();
+    showKodis(res.result);
+    testConnection({ quiet: true });
+  });
   $('historyHours').value = String(s.historyHours);
   showHistoryCount();
   $('historyHours').addEventListener('change', async () => {
-    await save();
+    await savePrefs();
     if ($('historyHours').value === '0') await chrome.runtime.sendMessage({ type: 'historyClear' });
     showHistoryCount();
     toast(t('opt_saved'));
@@ -463,14 +573,15 @@ async function init() {
     toast(t('opt_history_cleared'));
   });
   for (const id of ['audioLang', 'subLang', 'subOnlyIfForeign', 'sendCookies', 'fileSize']) {
-    $(id).addEventListener('change', async () => { await save(); toast(t('opt_saved')); });
+    $(id).addEventListener('change', async () => { await savePrefs(); toast(t('opt_saved')); });
   }
   $('uiLang').addEventListener('change', async () => {
-    await save();
+    await savePrefs();
     I18N_LANG = resolveLang($('uiLang').value);
     document.documentElement.lang = I18N_LANG;
     applyI18n();
     fillSelects(await chrome.storage.sync.get(DEFAULTS));
+    renderKodis();
     $('connPill').textContent = '';
     wizNote(''); // notes from the old language
     showHistoryCount();
@@ -480,12 +591,12 @@ async function init() {
   });
 
   wireWizard();
-  $('test').onclick = async () => { await save(); testConnection(); };
+  $('test').onclick = async () => { await saveConn(); testConnection(); };
   $('scan').onclick = () => { if (!scanning) scan(); };
   $('stop').onclick = () => { stopRequested = true; };
   $('subnet').addEventListener('keydown', e => { if (e.key === 'Enter' && !scanning) scan(); });
 
-  if (s.host) testConnection({ quiet: true });
+  if ($('host').value) testConnection({ quiet: true });
 }
 
 init();

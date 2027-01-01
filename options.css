@@ -138,6 +138,11 @@ input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible
 .found .state-ok, .found .state-lock { font-size: 12px; font-weight: 400; }
 .found .state-ok { color: var(--good); }
 .found .state-lock { color: var(--led); }
+.saved { margin-bottom: 14px; }
+.saved .found { margin: 0 0 8px; }
+.saved li:first-child { border-top: 0; }
+.saved .addr { text-align: left; overflow: hidden; text-overflow: ellipsis; }
+.saved .addr[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--led); }
 .remote-on { display: flex; flex: 1; gap: 8px; }
 .remote-on input { flex: 1; min-width: 0; }
 

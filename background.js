@@ -427,24 +427,113 @@ function base64(text) {
   return btoa(String.fromCharCode(...new TextEncoder().encode(text)));
 }
 
-// The password is kept on this device: older versions kept it in storage.sync.
-// The synced copy is not removed yet: the user's other devices on an old version still read it.
-async function kodiPass() {
-  const { pass } = await chrome.storage.local.get('pass');
-  if (pass !== undefined) return pass;
-  const { pass: synced } = await chrome.storage.sync.get('pass');
-  if (synced !== undefined) await chrome.storage.local.set({ pass: synced });
-  return synced || '';
+// ---------- saved Kodis ----------
+// storage.sync "kodis": [{ id, host, port, user, https }]
+// storage.local "kodiId": the selected one (each computer has its own), "pass:<id>": its password.
+// The single connection of older versions becomes the entry LEGACY_KODI. The id is fixed so that
+// devices migrating on their own agree on it. The old keys stay: devices on an old version read them.
+const LEGACY_KODI = 'kodi1';
+
+// Passwords are kept on this device. Only the migrated entry falls back to the old single
+// password (storage.local, before that storage.sync): another Kodi must never be sent it.
+async function kodiPass(id) {
+  const key = 'pass:' + id;
+  const local = await chrome.storage.local.get(id === LEGACY_KODI ? [key, 'pass'] : key);
+  if (local[key] !== undefined) return local[key];
+  if (id !== LEGACY_KODI) return '';
+  const pass = local.pass ?? (await chrome.storage.sync.get('pass')).pass;
+  if (pass !== undefined) await chrome.storage.local.set({ [key]: pass });
+  return pass || '';
 }
-kodiPass().catch(() => {});
+
+// Done once: a saved list, even an empty one, is never replaced.
+async function migrateKodis() {
+  const s = await chrome.storage.sync.get(['kodis', 'host', 'port', 'user', 'https']);
+  if (s.kodis || !s.host) return;
+  await chrome.storage.sync.set({
+    kodis: [{ id: LEGACY_KODI, host: s.host, port: s.port ?? 8080, user: s.user ?? 'kodi', https: !!s.https }]
+  });
+  await kodiPass(LEGACY_KODI);
+}
+migrateKodis().catch(() => {});
+
+async function savedKodis() {
+  await migrateKodis();
+  const [{ kodis: list = [] }, { kodiId }] = await Promise.all([chrome.storage.sync.get('kodis'), chrome.storage.local.get('kodiId')]);
+  return { list, current: list.find(k => k.id === kodiId) || list[0] || null };
+}
+
+// What the options page and the popup show.
+async function kodiState() {
+  const { list, current } = await savedKodis();
+  return { list, id: current?.id || '', pass: current ? await kodiPass(current.id) : '' };
+}
+
+// Changes run one at a time. fn(list, selectedId) returns the new [list, selectedId].
+let kodiEdits = Promise.resolve();
+function changeKodis(fn) {
+  const done = kodiEdits.then(async () => {
+    const { list, current } = await savedKodis();
+    const [next, id] = fn(list, current?.id);
+    const after = next.find(k => k.id === id) || next[0] || null;
+    const moved = current?.id !== after?.id || current?.host !== after?.host || current?.port !== after?.port;
+    if (moved) await forgetKodi(current, after);
+    await chrome.storage.sync.set({ kodis: next });
+    await chrome.storage.local.set({ kodiId: after?.id || '' });
+    return kodiState();
+  });
+  kodiEdits = done.catch(() => {});
+  return done;
+}
+
+// What belongs to the Kodi being left: the live share (told while it is still selected), the
+// queued items' names and, when the same entry got a new address, its sleep timer.
+async function forgetKodi(from, to) {
+  if (live.state === 'live' || live.state === 'connecting') await liveStop(true);
+  await chrome.storage.session.remove('queueLabels');
+  if (from && from.id === to?.id) await rememberSleep(from.id, null);
+}
+
+// ---------- sleep timer (run by the helper; remembered here to show it again) ----------
+
+async function sleepTimers() {
+  return (await chrome.storage.session.get('sleep')).sleep || {};
+}
+
+async function rememberSleep(id, timer) {
+  const sleep = await sleepTimers();
+  if (timer) sleep[id] = timer;
+  else delete sleep[id];
+  await chrome.storage.session.set({ sleep });
+}
+
+// The selected Kodi's running timer, { minutes, end, video }, or null.
+async function sleepState() {
+  const { current } = await savedKodis();
+  const timer = current && (await sleepTimers())[current.id];
+  return timer && timer.end > Date.now() ? timer : null;
+}
+
+async function setSleep(minutes, video) {
+  if (!Number.isInteger(minutes) || minutes < 0 || minutes > 600) throw new Error(t('err_not_allowed')); // the helper takes 0..600
+  const helper = await helperStatus();
+  if (!helper.enabled || !versionAtLeast(helper.version, KodiCore.SLEEP_HELPER)) {
+    throw new Error(t('sleep_need_helper', { v: KodiCore.SLEEP_HELPER }));
+  }
+  const { current } = await savedKodis();
+  await KodiCore.setSleep(kodiEnv, minutes);
+  const timer = minutes ? { minutes, video: !!video, end: Date.now() + minutes * 60000 } : null;
+  await rememberSleep(current.id, timer);
+  return timer;
+}
 
 async function kodiRpc(method, params) {
-  const s = await chrome.storage.sync.get({ host: '', port: 8080, user: 'kodi', https: false });
-  if (!s.host) throw new Error(t('err_no_host'));
-  s.pass = await kodiPass();
+  const { current: s } = await savedKodis();
+  if (!s?.host) throw new Error(t('err_no_host'));
+  const pass = await kodiPass(s.id);
 
   const headers = { 'Content-Type': 'application/json' };
-  if (s.user || s.pass) headers.Authorization = 'Basic ' + base64(`${s.user}:${s.pass}`);
+  if (s.user || pass) headers.Authorization = 'Basic ' + base64(`${s.user}:${pass}`);
 
   let res;
   try {
@@ -740,7 +829,7 @@ async function liveStart(tabId, streamId) {
   }
   if (live.state === 'live' || live.state === 'connecting') await liveStop();
   const gen = ++liveGen;
-  const { host } = await chrome.storage.sync.get({ host: '' });
+  const host = (await savedKodis()).current?.host;
   const token = liveToken();
   setLive({ state: 'connecting', tabId });
   let res;
@@ -768,10 +857,12 @@ async function liveStart(tabId, streamId) {
   return true;
 }
 
-async function liveStop() {
+// wait: return only once Kodi is told (before another Kodi is selected).
+async function liveStop(wait = false) {
   liveGen++;
   await chrome.runtime.sendMessage({ target: 'offscreen', type: 'live-stop' }).catch(() => {});
-  kodiRpc('JSONRPC.NotifyAll', { sender: 'sharekodi', message: 'live-stop', data: {} }).catch(() => {});
+  const told = kodiRpc('JSONRPC.NotifyAll', { sender: 'sharekodi', message: 'live-stop', data: {} }).catch(() => {});
+  if (wait) await told;
   setLive({ state: 'off', tabId: live.tabId });
   await chrome.offscreen.closeDocument().catch(() => {});
   return true;
@@ -871,6 +962,23 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         return true;
       }
       case 'helper': return helperStatus();
+      case 'kodiList': return kodiState();
+      case 'kodiSelect': return changeKodis(list => [list, msg.id]);
+      case 'kodiSave': {
+        const { id, host, port, user, https } = msg.kodi;
+        if (!id || !host) throw new Error(t('err_no_host'));
+        await chrome.storage.local.set({ ['pass:' + id]: msg.pass || '' });
+        const entry = { id, host, port, user, https };
+        return changeKodis(list => [list.some(k => k.id === id) ? list.map(k => k.id === id ? entry : k) : [...list, entry], id]);
+      }
+      case 'kodiDelete': {
+        const state = await changeKodis((list, selected) => [list.filter(k => k.id !== msg.id), selected]);
+        await chrome.storage.local.remove('pass:' + msg.id);
+        await rememberSleep(msg.id, null);
+        return state;
+      }
+      case 'sleep': return setSleep(msg.minutes, msg.video);
+      case 'sleepState': return sleepState();
       case 'ping': return kodiRpc('JSONRPC.Ping');
       default: throw new Error(t('err_unknown'));
     }

@@ -1,6 +1,5 @@
 // ShareKodi popup: "Videos" (what was found on this tab) and "Remote" (Kodi remote control).
 const $ = id => document.getElementById(id);
-const YT_RE = /^https?:\/\/(?:(?:www|m)\.)?(?:youtube\.com\/(?:watch|shorts\/|live\/)|youtu\.be\/)/i;
 const URL_RE = /^https?:\/\/\S+$/i;
 
 let currentTabId = null;
@@ -66,6 +65,17 @@ async function loadConnection(host) {
     dot.className = 'dot off';
     return false;
   }
+}
+
+// Several saved Kodis: the header gets a switcher. Reloading the popup is the simplest way
+// to drop everything that belonged to the other one.
+let kodis = { list: [], id: '' };
+
+async function selectKodi(id) {
+  if (id === kodis.id) return;
+  const res = await msg({ type: 'kodiSelect', id });
+  if (!res.ok) throw new Error(res.error);
+  location.reload();
 }
 
 // ---------------------------------------------------------------- videos
@@ -213,7 +223,7 @@ async function showHelperBanner() {
 }
 
 async function loadVideos(tab) {
-  if (tab.url && YT_RE.test(tab.url)) {
+  if (tab.url && KodiCore.youtubeId(tab.url)) {
     $('sendPage').hidden = false;
     $('sendPage').onclick = () => send(tab.url, '', $('sendPage'));
   }
@@ -448,7 +458,8 @@ function renderIdle(offline) {
   $('barFill').style.width = '0';
   $('tNow').textContent = $('tTotal').textContent = '0:00';
   $('copyNow').hidden = true;
-  closeTrackMenu();
+  // the sleep timer and the Kodi switcher work while nothing plays
+  if (['sub', 'audio', 'speed'].includes(menuType)) closeTrackMenu();
   $('subName').textContent = $('audioName').textContent = '–';
 }
 
@@ -472,6 +483,7 @@ function setDot(on) { $('connDot').className = 'dot ' + (on ? 'on' : 'off'); }
 
 let refreshing = false;
 async function refreshNow() {
+  renderSleep();
   if (refreshing) return;
   refreshing = true;
   try {
@@ -573,9 +585,39 @@ const ACTIONS = {
   }
 };
 
-// ---- subtitle / audio picker
+// ---- sleep timer
+
+const SLEEP_CHOICES = [15, 30, 45, 60, 90];
+let sleep = null; // { minutes, end, video } while a timer runs
+
+const sleepChoice = s => s.video ? t('sleep_video') : t('sleep_min', { n: s.minutes });
+
+function renderSleep() {
+  if (sleep && sleep.end <= Date.now()) sleep = null;
+  $('sleepName').textContent = sleep ? sleepChoice(sleep) + ' · ' + hhmm(sleep.end) : t('off');
+}
+
+const seconds = tm => tm ? tm.hours * 3600 + tm.minutes * 60 + tm.seconds : 0;
+
+// video: until the playing video ends.
+async function setSleep(minutes, video = false) {
+  if (video) {
+    if (player == null || !props) { setStatus(t('nothing_playing')); return; }
+    const total = seconds(props.totaltime);
+    minutes = Math.ceil((total - seconds(props.time)) / 60);
+    if (!total || minutes <= 0) throw new Error(t('sleep_no_end'));
+  }
+  const res = await msg({ type: 'sleep', minutes, video });
+  if (!res.ok) throw new Error(res.error);
+  sleep = res.result;
+  renderSleep();
+  setStatus(sleep ? t('sleep_set', { v: sleepChoice(sleep) }) : t('sleep_cancelled'), 'ok');
+}
+
+// ---- pickers: subtitle, audio, speed, sleep timer, and the header's Kodi switcher
 
 let menuType = null;
+const menuBox = type => type === 'kodi' ? 'headMenu' : 'trackMenu';
 
 function trackLabel(track, n) {
   const lang = langName(track.language);
@@ -612,12 +654,20 @@ function trackOption(text, selected, onPick) {
 
 function openTrackMenu(type) {
   if (menuType === type) { closeTrackMenu(); return; }
-  if (player == null || !props) { setStatus(t('nothing_playing')); return; }
+  if (!['sleep', 'kodi'].includes(type) && (player == null || !props)) { setStatus(t('nothing_playing')); return; }
   closeTrackMenu();
   menuType = type;
-  const list = $('trackMenuList');
+  const list = $(menuBox(type) + 'List');
   list.textContent = '';
-  if (type === 'sub') {
+  if (type === 'kodi') {
+    $('headMenuTitle').textContent = t('kodi_switch');
+    kodis.list.forEach(k => list.append(trackOption({ main: `${k.host}:${k.port}` }, k.id === kodis.id, () => selectKodi(k.id))));
+  } else if (type === 'sleep') {
+    $('trackMenuTitle').textContent = t('sleep');
+    list.append(trackOption({ main: t('off') }, !sleep, () => setSleep(0)));
+    SLEEP_CHOICES.forEach(n => list.append(trackOption({ main: t('sleep_min', { n }) }, !sleep?.video && sleep?.minutes === n, () => setSleep(n))));
+    list.append(trackOption({ main: t('sleep_video') }, !!sleep?.video, () => setSleep(0, true)));
+  } else if (type === 'sub') {
     $('trackMenuTitle').textContent = t('subtitle');
     const subs = props.subtitles || [];
     const on = !!props.subtitleenabled;
@@ -652,7 +702,7 @@ function openTrackMenu(type) {
         () => rpc('Player.SetAudioStream', { playerid: player, stream: a.index })));
     });
   }
-  $('trackMenu').hidden = false;
+  $(menuBox(type)).hidden = false;
   $(type + 'Btn').setAttribute('aria-expanded', 'true');
   (list.querySelector('[aria-selected="true"]') || list.querySelector('button'))?.focus();
 }
@@ -660,8 +710,8 @@ function openTrackMenu(type) {
 function closeTrackMenu() {
   if (!menuType) return;
   $(menuType + 'Btn').setAttribute('aria-expanded', 'false');
+  $(menuBox(menuType)).hidden = true;
   menuType = null;
-  $('trackMenu').hidden = true;
 }
 
 async function run(fn) {
@@ -681,7 +731,7 @@ function wireRemote() {
     b.onclick = () => openTrackMenu(b.dataset.menu);
   });
   document.addEventListener('click', e => {
-    if (menuType && !e.target.closest('#trackMenu, [data-menu]')) closeTrackMenu();
+    if (menuType && !e.target.closest('.track-menu, [data-menu]')) closeTrackMenu();
   });
   document.querySelectorAll('[data-act]').forEach(b => {
     b.onclick = () => run(ACTIONS[b.dataset.act]);
@@ -787,9 +837,9 @@ function wireRemote() {
     if (e.key === 'Tab') tabbed = true;
     if (menuType) {
       // inside the picker: arrows move, Enter picks (button default), Esc closes
-      const opts = [...$('trackMenuList').querySelectorAll('button')];
+      const opts = [...$(menuBox(menuType) + 'List').querySelectorAll('button')];
       const i = opts.indexOf(document.activeElement);
-      if (e.key === 'Escape') { e.preventDefault(); closeTrackMenu(); }
+      if (e.key === 'Escape') { e.preventDefault(); const opener = $(menuType + 'Btn'); closeTrackMenu(); opener.focus(); }
       else if (e.key === 'ArrowDown') { e.preventDefault(); opts[Math.min(i + 1, opts.length - 1)]?.focus(); }
       else if (e.key === 'ArrowUp') { e.preventDefault(); opts[Math.max(i - 1, 0)]?.focus(); }
       return;
@@ -836,10 +886,16 @@ async function init() {
   wireLive();
   wireRemote();
 
-  const [{ host }, { popupTab }] = await Promise.all([
-    chrome.storage.sync.get({ host: '' }),
+  const [saved, timer, { popupTab }] = await Promise.all([
+    msg({ type: 'kodiList' }),
+    msg({ type: 'sleepState' }),
     chrome.storage.local.get({ popupTab: 'videos' })
   ]);
+  if (saved.ok) kodis = saved.result;
+  if (timer.ok) sleep = timer.result;
+  renderSleep();
+  $('kodiBtn').hidden = kodis.list.length < 2;
+  const host = kodis.list.find(k => k.id === kodis.id)?.host || '';
   if (!host) setStatus(t('unset_status'), 'error');
 
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
