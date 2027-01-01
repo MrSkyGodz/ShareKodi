@@ -30,7 +30,7 @@ function headersFor(f: Found): Record<string, string> {
 // 32 hex digits from the system's secure generator: the id is what the helper plays.
 const newId = () => uuid.v4().replace(/-/g, '').toLowerCase();
 
-async function playViaHelper(s: KodiSettings, f: Found, subs: Found[], version: string, title: string, queue: boolean) {
+async function playViaHelper(s: KodiSettings, f: Found, subs: Found[], version: string, title: string, queue: boolean, image: string) {
   const data = core.stagePayload({
     id: newId(),
     url: f.url,
@@ -39,6 +39,7 @@ async function playViaHelper(s: KodiSettings, f: Found, subs: Found[], version: 
     headers: headersFor(f),
     subtitles: uniqueSubtitles(subs),
     title,
+    image,
     prefs: { audioLang: s.audioLang || '', subLang: s.subLang || '', subOnlyIfForeign: s.subOnlyIfForeign !== false },
     version,
   });
@@ -49,9 +50,9 @@ async function playViaHelper(s: KodiSettings, f: Found, subs: Found[], version: 
 }
 
 // queue: add to what Kodi plays next instead of playing now (see openVideo).
-export async function playFound(s: KodiSettings, f: Found, subs: Found[], title = '', queue = false) {
+export async function playFound(s: KodiSettings, f: Found, subs: Found[], title = '', queue = false, image = '') {
   const helper = await helperStatus(s);
-  if (helper.enabled) return playViaHelper(s, f, subs, helper.version, title, queue);
+  if (helper.enabled) return playViaHelper(s, f, subs, helper.version, title, queue, image);
   if (!/^https?:\/\//i.test(f.url)) {
     throw new KodiError(t('err_memory_only'));
   }

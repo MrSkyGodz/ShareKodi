@@ -26,6 +26,19 @@ def fail(handle, key):
     xbmcplugin.setResolvedUrl(handle, False, xbmcgui.ListItem())
 
 
+def describe(li, item):
+    """The page's name and preview picture, for Kodi's player screen and the apps."""
+    image = item.get('image') or ''
+    if image.startswith(('http://', 'https://')):
+        li.setArt({'thumb': image, 'poster': image, 'icon': image})
+    title = item.get('title') or ''
+    if title:
+        try:
+            li.getVideoInfoTag().setTitle(title)  # Kodi 20+
+        except AttributeError:
+            li.setInfo('video', {'title': title})
+
+
 def main():
     handle = int(sys.argv[1])
     params = dict(parse_qsl(sys.argv[2].lstrip('?')))
@@ -65,6 +78,7 @@ def main():
 
     use_isa = kind in MIME and common.isa_enabled()
     li = xbmcgui.ListItem(label=item.get('title') or 'ShareKodi', offscreen=True)
+    describe(li, item)
 
     if use_isa:
         li.setPath(url)

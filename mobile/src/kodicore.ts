@@ -187,7 +187,7 @@ const KodiCore = (() => {
 
   // What the helper is given. kind is 'HLS', 'DASH' or a file; content is a playlist that is
   // sent as text; prefs are left to a helper new enough to apply them.
-  function stagePayload({ id, url, content, kind, headers, subtitles, title, prefs, version }) {
+  function stagePayload({ id, url, content, kind, headers, subtitles, title, image, prefs, version }) {
     const data = {
       id,
       url: content ? '' : url,
@@ -196,7 +196,8 @@ const KodiCore = (() => {
       subtitles: subtitles.slice(-MAX_SUBS_SENT)
         .map(s => ({ url: /^https?:/i.test(s.url) ? s.url : '', lang: s.lang || '', label: s.label || '', content: s.content || '' })),
       playlist: content || '',
-      title: title || ''
+      title: title || '',
+      image: /^https?:\/\//i.test(image || '') ? image : '' // the page's preview picture, for Kodi's player screen
     };
     if (helperAppliesPrefs(version) && (prefs.audioLang || prefs.subLang)) data.langPrefs = prefs;
     return data;

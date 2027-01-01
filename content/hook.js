@@ -61,7 +61,27 @@
 
   // extra: { note, lang, label } — optional strings shown in the popup;
   //        { content } — the playlist text, for playlists that exist only in memory.
+  // The page's own name and preview picture (what a shared link shows), for Kodi's player screen.
+  // Top frame only; sent as "sharekodi:page" when it changes.
+  let lastPage = '';
+  function reportPage() {
+    try {
+      if (window !== window.top) return;
+      const meta = sel => document.querySelector(sel)?.getAttribute('content')?.trim() || '';
+      const title = (meta('meta[property="og:title"]') || meta('meta[name="twitter:title"]') || document.title || '').trim();
+      let image = meta('meta[property="og:image"]') || meta('meta[property="og:image:url"]') || meta('meta[name="twitter:image"]') ||
+        document.querySelector('video[poster]')?.getAttribute('poster') || '';
+      try { image = image ? new URL(image, location.href).href : ''; } catch { image = ''; }
+      if (!/^https?:/i.test(image) || image.length > 2000) image = '';
+      const detail = JSON.stringify({ title: title.slice(0, 200), image });
+      if (detail === lastPage || (!title && !image)) return;
+      lastPage = detail;
+      window.dispatchEvent(new CustomEvent('sharekodi:page', { detail }));
+    } catch { /* no document yet */ }
+  }
+
   function report(url, kind, how, extra = {}) {
+    reportPage(); // what the page shows when a video turns up (single-page sites change it)
     try {
       if (!url) return;
       const abs = new URL(url, location.href).href;
@@ -373,6 +393,6 @@
   }, true);
   document.addEventListener('play', scanDom, true);
 
-  document.addEventListener('DOMContentLoaded', scanDom);
-  window.addEventListener('load', () => { scanDom(); setTimeout(scanDom, 3000); });
+  document.addEventListener('DOMContentLoaded', () => { scanDom(); reportPage(); });
+  window.addEventListener('load', () => { scanDom(); reportPage(); setTimeout(scanDom, 3000); });
 })();

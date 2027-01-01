@@ -272,6 +272,8 @@ async function recordHistory(tabId, entry) {
   }
   visit.last = now;
   if (tab.title) visit.title = tab.title;
+  const info = pageFor(tab);
+  if (info.image) visit.image = info.image;
   const copy = {
     url: entry.url, kind: entry.kind, referer: entry.referer || '', frameId: entry.frameId ?? 0,
     how: entry.how || '', note: entry.note || '', lang: entry.lang || '', label: entry.label || '',
@@ -593,6 +595,15 @@ async function helperReady() {
   return (await helperStatus()).enabled;
 }
 
+// Each tab's page name and preview picture, as content/bridge.js reports them. Only while the
+// tab still shows that page; lost when the service worker restarts (the tab title is the fallback).
+const pageInfo = new Map();
+function pageFor(tab) {
+  const info = tab && pageInfo.get(tab.id);
+  return info && info.url === tab.url ? info : { title: '', image: '' };
+}
+chrome.tabs.onRemoved.addListener(tabId => pageInfo.delete(tabId));
+
 async function playViaHelper(tg) {
   const media = tg.subtitles || (tg.tabId != null ? (await getMedia())[tg.tabId] || [] : []);
   const allSubs = media.filter(m => m.kind === SUBTITLE);
@@ -612,7 +623,7 @@ async function playViaHelper(tg) {
     prefs = await chrome.storage.sync.get({ audioLang: '', subLang: '', subOnlyIfForeign: true });
     tg.prefsByHelper = true;
   }
-  const data = stagePayload({ id, url: tg.file, content: tg.content, kind, headers, subtitles, title: tg.title, prefs, version });
+  const data = stagePayload({ id, url: tg.file, content: tg.content, kind, headers, subtitles, title: tg.title, image: tg.image, prefs, version });
   const file = await stage(kodiEnv, data, version, async data => {
     // older helpers: subtitles only by address
     data.subtitles = data.subtitles.filter(x => x.url).map(x => ({ ...x, content: '' }));
@@ -918,12 +929,21 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         };
         return isSub ? addSubtitle(tabId, entry) : addMedia(tabId, entry);
       }
+      case 'page': { // from content/bridge.js: the page's name and preview picture
+        const tabId = sender.tab?.id;
+        if (tabId == null || tabId < 0 || sender.frameId) return;
+        pageInfo.set(tabId, { url: sender.tab.url, title: String(msg.title || '').slice(0, 200), image: /^https?:/i.test(msg.image) ? String(msg.image).slice(0, 2000) : '' });
+        return;
+      }
       case 'list': return ((await getMedia())[msg.tabId] || []).map(m => ({ ...m, ad: isAdFind(m) })); // the popup lists ads last too
       case 'send': {
         const entry = ((await getMedia())[msg.tabId] || []).find(m => m.url === msg.url) || null;
         const tg = target(msg.url, entry?.referer ?? msg.referer, entry, msg.tabId ?? null);
         tg.queue = !!msg.queue;
         const tab = msg.tabId != null ? await chrome.tabs.get(msg.tabId).catch(() => null) : null;
+        const info = pageFor(tab);
+        tg.title = info.title || tab?.title || '';
+        tg.image = info.image;
         tg.queueLabel = queueLabel(tab?.title, entry, tg.label);
         if (msg.tabId == null) tg.page = tg.file; // typed by the user: their own choice of host
         return playOnKodi(tg);
@@ -949,6 +969,8 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         tg.subtitles = visit.items.filter(i => i.kind === SUBTITLE);
         tg.queue = !!msg.queue;
         tg.queueLabel = queueLabel(visit.title, entry, tg.label);
+        tg.title = visit.title || '';
+        tg.image = visit.image || '';
         tg.page = visit.page;
         return playOnKodi(tg);
       }

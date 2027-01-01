@@ -51,6 +51,11 @@ const BRIDGE = `
     if (e.data === '__skPause') pauseAll();
     else if (e.data === '__skShow') showAll();
   });
+  window.addEventListener('sharekodi:page', function (e) {
+    if (window !== window.top || typeof e.detail !== 'string') return;
+    var p; try { p = JSON.parse(e.detail); } catch (x) { return; }
+    if (p && typeof p === 'object') post({ t: 'page', title: p.title, image: p.image });
+  });
   window.addEventListener('sharekodi:found', function (e) {
     if (typeof e.detail !== 'string') return;
     var it; try { it = JSON.parse(e.detail); } catch (x) { return; }
@@ -100,6 +105,7 @@ export function Finder({ s, url, onSent, onHide, showSignal, onVisible, open }: 
   const [error, setError] = useState('');
   const [queued, setQueued] = useState('');
   const [title, setTitle] = useState('');
+  const [page, setPage] = useState({ title: '', image: '' }); // the page's own name and preview picture
   const [current, setCurrent] = useState(url);
   const web = useRef<React.ComponentRef<typeof WebView>>(null);
   const [helper, setHelper] = useState<HelperStatus>({ enabled: false, version: '' });
@@ -127,7 +133,7 @@ export function Finder({ s, url, onSent, onHide, showSignal, onVisible, open }: 
     setError('');
     setQueued('');
     try {
-      await playFound(s, f, subtitles(finds), title, queue);
+      await playFound(s, f, subtitles(finds), page.title || title, queue, page.image);
       if (queue) setQueued(t('queued_find', { what: describe(f) }));
       else onSent(t('opened_find', { what: describe(f) }));
     } catch (e: any) {
@@ -183,6 +189,12 @@ export function Finder({ s, url, onSent, onHide, showSignal, onVisible, open }: 
     try {
       raw = JSON.parse(e.nativeEvent.data);
     } catch {
+      return;
+    }
+    const m = raw as { t?: string; title?: unknown; image?: unknown };
+    if (m?.t === 'page') {
+      const image = typeof m.image === 'string' && /^https?:/i.test(m.image) ? m.image.slice(0, 2000) : '';
+      setPage({ title: typeof m.title === 'string' ? m.title.slice(0, 200) : '', image });
       return;
     }
     const f = parseFound(raw);
@@ -292,6 +304,7 @@ export function Finder({ s, url, onSent, onHide, showSignal, onVisible, open }: 
               sized.current.clear();
               visitId.current = 0;
               setTitle('');
+              setPage({ title: '', image: '' });
             }
             if (/^https?:/i.test(n.url)) setCurrent(n.url);
             if (n.title) setTitle(n.title.slice(0, 200));

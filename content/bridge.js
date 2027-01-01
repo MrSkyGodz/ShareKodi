@@ -3,6 +3,14 @@
 const MAX_CONTENT = 1536 * 1024;
 const str = v => (typeof v === 'string' ? v.slice(0, 200) : '');
 
+window.addEventListener('sharekodi:page', e => {
+  if (window !== window.top || typeof e.detail !== 'string') return;
+  let p;
+  try { p = JSON.parse(e.detail); } catch { return; }
+  const image = typeof p?.image === 'string' && /^https?:/i.test(p.image) ? p.image.slice(0, 2000) : '';
+  chrome.runtime.sendMessage({ type: 'page', title: str(p?.title), image }).catch(() => { /* extension reloaded */ });
+});
+
 window.addEventListener('sharekodi:found', e => {
   if (typeof e.detail !== 'string') return;
   let item;
