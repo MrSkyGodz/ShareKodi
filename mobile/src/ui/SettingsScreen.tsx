@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { Found, scan } from '../discover';
-import { KodiSettings, kodiVersion } from '../kodi';
+import { kodiVersion } from '../kodi';
+import { SavedKodi, kodiName } from '../lists';
 import { c } from '../theme';
 import { Button, Card, Label, NONE, Note, NoteText, ui } from './common';
 import { tick } from './feedback';
@@ -10,8 +11,11 @@ import { HelperCard } from './HelperCard';
 import { LANG_KEYS, langName } from './lang';
 import { Picker } from './Picker';
 
-type Form = { host: string; port: string; user: string; pass: string; https?: boolean };
-type TextField = 'host' | 'port' | 'user';
+// id '': a Kodi not saved yet
+type Form = { id: string; name: string; host: string; port: string; user: string; pass: string; https?: boolean };
+type TextField = 'name' | 'host' | 'port' | 'user';
+
+const toForm = (k: SavedKodi): Form => ({ id: k.id, name: k.name || '', host: k.host, port: String(k.port), user: k.user, pass: k.pass, https: k.https });
 
 const HTTP_SETTING = '"HTTP üzerinden uzaktan kontrole izin ver"';
 const OTHERS_SETTING = '"Başka sistemlerdeki uygulamaların uzaktan kontrolüne izin ver"';
@@ -19,16 +23,23 @@ const OTHERS_SETTING = '"Başka sistemlerdeki uygulamaların uzaktan kontrolüne
 // Kodi connection, with network discovery like the extension's options page.
 // Picking a found Kodi fills the form; nothing is saved until "Kaydet".
 // onSave saves the connection and closes the screen; onPrefs saves a switch and stays.
+// s is the selected one of the saved Kodis.
 export function SettingsScreen({
   s,
+  kodis,
+  onSelect,
+  onRemove,
   onSave,
   onPrefs,
 }: {
-  s: KodiSettings;
-  onSave: (s: KodiSettings) => Promise<void>;
-  onPrefs: (s: KodiSettings) => Promise<void>;
+  s: SavedKodi;
+  kodis: SavedKodi[];
+  onSelect: (id: string) => void;
+  onRemove: (id: string) => void;
+  onSave: (s: SavedKodi) => Promise<void>;
+  onPrefs: (s: SavedKodi) => Promise<void>;
 }) {
-  const [form, setForm] = useState<Form>({ ...s, port: String(s.port) });
+  const [form, setForm] = useState<Form>(() => toForm(s));
   const [note, setNote] = useState<Note>(NONE);
   const [found, setFound] = useState<Found[]>([]);
   const [scanning, setScanning] = useState(false);
@@ -37,8 +48,10 @@ export function SettingsScreen({
   const [langMenu, setLangMenu] = useState<'audio' | 'sub' | null>(null);
   const passRef = useRef<React.ComponentRef<typeof TextInput>>(null);
 
-  const parsed = (f: Form = form): KodiSettings => ({
-    ...s, // the preferences saved with the connection (file sizes, languages)
+  const parsed = (f: Form = form): SavedKodi => ({
+    ...s, // the preferences saved with the connection (file sizes, languages); a new one starts with these
+    id: f.id,
+    name: f.name.trim() || undefined,
     host: f.host.trim().replace(/^https?:\/\//, '').replace(/[:/].*$/, ''),
     port: Number(f.port) || 8080,
     user: f.user.trim(),
@@ -86,7 +99,14 @@ export function SettingsScreen({
 
   const pick = (f: Found) => {
     tick();
-    const next = { ...form, host: f.host, port: String(f.port) };
+    // A saved address is edited; another one becomes a new entry, not a change to this one.
+    const saved = kodis.find(k => k.host === f.host && k.port === f.port);
+    const here = form.host === f.host; // the same Kodi, its port corrected
+    // A saved Kodi's password does not go to another device.
+    const other = !here && !!form.id;
+    const next = saved
+      ? toForm(saved)
+      : { ...form, id: here ? form.id : '', name: here ? form.name : '', pass: other ? '' : form.pass, host: f.host, port: String(f.port) };
     setForm(next);
     // nothing answers on the web port yet: no test, just how to turn it on
     if (f.off) {
@@ -101,6 +121,21 @@ export function SettingsScreen({
       setNote({ kind: 'idle', text: `${f.host} şifre istiyor. Kodi'deki şifreyi gir, sonra Kaydet.` });
       passRef.current?.focus();
     }
+  };
+
+  const askRemove = (k: SavedKodi) => {
+    tick();
+    Alert.alert("Kodi'yi sil", `${kodiName(k)} kayıtlı Kodi'lerden silinsin mi?`, [
+      { text: 'İptal', style: 'cancel' },
+      {
+        text: 'Sil',
+        style: 'destructive',
+        onPress: () => {
+          if (form.id === k.id) setForm({ ...form, id: '' });
+          onRemove(k.id);
+        },
+      },
+    ]);
   };
 
   // First run: start looking right away. Stop the scan when the screen closes.
@@ -169,7 +204,48 @@ export function SettingsScreen({
         )}
       </Card>
 
+      {kodis.length ? (
+        <Card gap={8}>
+          <Text style={styles.cardTitle}>{"Kayıtlı Kodi'ler"}</Text>
+          {kodis.map(k => {
+            const on = k.id === s.id;
+            return (
+              <View key={k.id} style={styles.saved}>
+                <Pressable
+                  onPress={() => {
+                    tick();
+                    if (on) setForm(toForm(k));
+                    else onSelect(k.id);
+                  }}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: on }}
+                  accessibilityLabel={`${kodiName(k)} seç`}
+                  style={({ pressed }) => [styles.found, styles.grow, pressed && { backgroundColor: c.keyHi }]}
+                >
+                  <Ionicons name={on ? 'radio-button-on' : 'radio-button-off'} size={22} color={on ? c.led : c.muted} />
+                  <View style={styles.grow}>
+                    <Text style={styles.foundHost}>{kodiName(k)}</Text>
+                    <Text style={ui.help}>{`${k.host}:${k.port}`}</Text>
+                  </View>
+                </Pressable>
+                <Pressable onPress={() => askRemove(k)} accessibilityRole="button" accessibilityLabel={`${kodiName(k)} sil`} style={styles.remove}>
+                  <Ionicons name="trash-outline" size={22} color={c.muted} />
+                </Pressable>
+              </View>
+            );
+          })}
+          <Button
+            title="Yeni Kodi ekle"
+            onPress={() => {
+              setForm({ id: '', name: '', host: '', port: '8080', user: 'kodi', pass: '' });
+              setNote({ kind: 'idle', text: 'Aşağıya yeni adresi yazın ya da ağda arayıp seçin, sonra Kaydet.' });
+            }}
+          />
+        </Card>
+      ) : null}
+
       <Card>
+        {field('name', 'Ad (isteğe bağlı)', { placeholder: 'Salon', autoCapitalize: 'sentences' })}
         {field('host', 'Kodi adresi', { placeholder: '192.168.1.50', keyboardType: 'url' })}
         {field('port', 'Port', { placeholder: '8080', keyboardType: 'number-pad' })}
         {field('user', 'Kullanıcı adı', { placeholder: 'kodi' })}
@@ -202,53 +278,67 @@ export function SettingsScreen({
         </View>
         <View style={ui.row}>
           <Button title="Bağlantıyı test et" onPress={() => test()} />
-          <Button title="Kaydet" primary flex onPress={() => onSave(parsed())} />
+          <Button
+            title="Kaydet"
+            primary
+            flex
+            onPress={() => {
+              const next = parsed();
+              if (next.host) onSave(next);
+              else setNote({ kind: 'err', text: 'Kodi adresini yazın.' });
+            }}
+          />
         </View>
         <NoteText note={note} />
       </Card>
 
       {s.host ? <HelperCard s={s} /> : null}
 
-      <Card>
-        <View style={styles.switchRow}>
-          <Text style={styles.cardTitle}>Bulunan videoların çözünürlüğünü göster</Text>
-          <Switch
-            value={s.fileSize !== false}
-            onValueChange={v => {
-              tick();
-              onPrefs({ ...s, fileSize: v });
-            }}
-            trackColor={{ true: c.led, false: c.edge }}
-            accessibilityLabel="Bulunan videoların çözünürlüğünü göster"
-          />
-        </View>
-        <Text style={ui.help}>
-          {'Listede videoların yanında 1920x1080 gibi boyutu yazar (MP4, WebM, MKV, AVI, FLV, TS dosyaları ve HLS listeleri). Bunun için her dosyanın başından küçük bir parça okunur; video indirilmez.'}
-        </Text>
-      </Card>
+      {/* kept with the selected Kodi, so there has to be one */}
+      {s.host ? (
+        <>
+          <Card>
+            <View style={styles.switchRow}>
+              <Text style={styles.cardTitle}>Bulunan videoların çözünürlüğünü göster</Text>
+              <Switch
+                value={s.fileSize !== false}
+                onValueChange={v => {
+                  tick();
+                  onPrefs({ ...s, fileSize: v });
+                }}
+                trackColor={{ true: c.led, false: c.edge }}
+                accessibilityLabel="Bulunan videoların çözünürlüğünü göster"
+              />
+            </View>
+            <Text style={ui.help}>
+              {'Listede videoların yanında 1920x1080 gibi boyutu yazar (MP4, WebM, MKV, AVI, FLV, TS dosyaları ve HLS listeleri). Bunun için her dosyanın başından küçük bir parça okunur; video indirilmez.'}
+            </Text>
+          </Card>
 
-      <Card>
-        <Text style={styles.cardTitle}>Ses ve altyazı dili</Text>
-        <Text style={ui.help}>{"Bir video Kodi'de açılınca bu dildeki ses ve altyazı seçilir; video o dili içermiyorsa değiştirilmez."}</Text>
-        <PrefRow label="Ses dili" value={s.audioLang ? langName(s.audioLang) : 'Değiştirme'} onPress={() => setLangMenu('audio')} />
-        <PrefRow
-          label="Altyazı dili"
-          value={s.subLang === 'off' ? 'Kapalı' : s.subLang ? langName(s.subLang) : 'Değiştirme'}
-          onPress={() => setLangMenu('sub')}
-        />
-        <View style={styles.switchRow}>
-          <Text style={[ui.help, { flex: 1 }]}>Ses zaten altyazı dilindeyse altyazıyı kapat</Text>
-          <Switch
-            value={s.subOnlyIfForeign !== false}
-            onValueChange={v => {
-              tick();
-              onPrefs({ ...s, subOnlyIfForeign: v });
-            }}
-            trackColor={{ true: c.led, false: c.edge }}
-            accessibilityLabel="Ses zaten altyazı dilindeyse altyazıyı kapat"
-          />
-        </View>
-      </Card>
+          <Card>
+            <Text style={styles.cardTitle}>Ses ve altyazı dili</Text>
+            <Text style={ui.help}>{"Bir video Kodi'de açılınca bu dildeki ses ve altyazı seçilir; video o dili içermiyorsa değiştirilmez."}</Text>
+            <PrefRow label="Ses dili" value={s.audioLang ? langName(s.audioLang) : 'Değiştirme'} onPress={() => setLangMenu('audio')} />
+            <PrefRow
+              label="Altyazı dili"
+              value={s.subLang === 'off' ? 'Kapalı' : s.subLang ? langName(s.subLang) : 'Değiştirme'}
+              onPress={() => setLangMenu('sub')}
+            />
+            <View style={styles.switchRow}>
+              <Text style={[ui.help, { flex: 1 }]}>Ses zaten altyazı dilindeyse altyazıyı kapat</Text>
+              <Switch
+                value={s.subOnlyIfForeign !== false}
+                onValueChange={v => {
+                  tick();
+                  onPrefs({ ...s, subOnlyIfForeign: v });
+                }}
+                trackColor={{ true: c.led, false: c.edge }}
+                accessibilityLabel="Ses zaten altyazı dilindeyse altyazıyı kapat"
+              />
+            </View>
+          </Card>
+        </>
+      ) : null}
       {langMenu ? (
         <Picker<string>
           title={langMenu === 'audio' ? 'Ses dili' : 'Altyazı dili'}
@@ -296,6 +386,9 @@ const styles = StyleSheet.create({
   page: { padding: 20, gap: 16, paddingBottom: 40 },
   cardTitle: { color: c.ink, fontSize: 17, fontWeight: '700', flex: 1 },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  saved: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  grow: { flex: 1 },
+  remove: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   found: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: c.body, borderRadius: 12, padding: 12, minHeight: 56 },
   foundHost: { color: c.ink, fontSize: 16, fontWeight: '600' },
   foundState: { fontSize: 13 },

@@ -24,7 +24,9 @@ export function Button({ title, onPress, primary, flex }: { title: string; onPre
         pressed && { backgroundColor: primary ? c.ledHi : c.keyHi },
       ]}
     >
-      <Text style={primary ? ui.primaryText : ui.secondaryText}>{title}</Text>
+      <Text style={primary ? ui.primaryText : ui.secondaryText} maxFontSizeMultiplier={1.3}>
+        {title}
+      </Text>
     </Pressable>
   );
 }

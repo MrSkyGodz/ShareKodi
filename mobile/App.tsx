@@ -2,19 +2,21 @@ import { Ionicons } from '@expo/vector-icons';
 import { useIncomingShare } from './src/incomingShare';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { saveVisit } from './src/history';
 import { HistoryTab } from './src/ui/HistoryTab';
 import { parseFound } from './src/finder/finds';
 import { playFound } from './src/finder/play';
-import { KodiSettings, KodiStatus, blockedLink, kodiStatus, onLangApplied, openVideo, pageUrl, resolveLink } from './src/kodi';
+import { KodiSettings, KodiStatus, blockedLink, kodiStatus, onLangApplied, openVideo, pageUrl, resetKodiState, resolveLink } from './src/kodi';
+import { SavedKodi, kodiName } from './src/lists';
 import { langNote } from './src/langNote';
 import { useSettings } from './src/settings';
 import { c } from './src/theme';
 import { NONE, Note } from './src/ui/common';
 import { tick } from './src/ui/feedback';
 import { useKeyboardVisible } from './src/ui/keyboard';
+import { Picker } from './src/ui/Picker';
 import { BrowserBar, Finder, FinderStatus } from './src/ui/Finder';
 import { Offline } from './src/ui/Offline';
 import { PlayingTab } from './src/ui/PlayingTab';
@@ -32,7 +34,8 @@ const TABS: { id: Tab; label: string; icon: keyof typeof Ionicons.glyphMap }[] =
 const POLL_MS = 1500;
 
 export default function App() {
-  const { settings, save, loaded } = useSettings();
+  const { settings, kodis, save, select, remove, loaded } = useSettings();
+  const [switching, setSwitching] = useState(false);
   const [tab, setTab] = useState<Tab>('playing');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [status, setStatus] = useState<KodiStatus | null>(null);
@@ -46,7 +49,8 @@ export default function App() {
   const [pageShown, setPageShown] = useState(false);
   const [browserOpen, setBrowserOpen] = useState(true); // false: put away after a send, still loaded
   const [showSignal, setShowSignal] = useState(0);
-  const busy = useRef(false);
+  const kodiGen = useRef(0); // bumps when the Kodi in use changes: older answers are dropped
+  const busy = useRef(-1); // the kodiGen being polled
   const [failure, setFailure] = useState(''); // why Kodi counts as unreachable
   const fails = useRef(0);
 
@@ -55,19 +59,23 @@ export default function App() {
 
   // ---- Kodi status, polled while the main screen is up ----
   const refresh = useCallback(async () => {
-    if (!settings.host || busy.current) return;
-    busy.current = true;
+    const gen = kodiGen.current;
+    if (!settings.host || busy.current === gen) return;
+    busy.current = gen;
     try {
-      setStatus(await kodiStatus(settings));
+      const next = await kodiStatus(settings);
+      if (gen !== kodiGen.current) return;
+      setStatus(next);
       setOnline(true);
       fails.current = 0;
     } catch (e: any) {
+      if (gen !== kodiGen.current) return;
       // While connected one failed poll is a hiccup (a video changing), two are an outage.
       const n = ++fails.current;
       setFailure(e.message);
       setOnline(was => (was && n < 2 ? was : false));
     } finally {
-      busy.current = false;
+      if (busy.current === gen) busy.current = -1;
     }
   }, [settings]);
 
@@ -95,6 +103,15 @@ export default function App() {
       .catch((e: Error) => setToast(e.message));
   };
 
+  // A page to search for its video, or (a favourite) to browse right away.
+  const openPage = (url: string, shown = false) => {
+    setSendNote({ kind: 'idle', text: 'Sayfada video aranıyor…' });
+    setPageShown(false);
+    setShowSignal(shown ? 1 : 0);
+    setBrowserOpen(true);
+    setPage({ url, id: Date.now() });
+  };
+
   const send = async (raw: string) => {
     if (blockedLink(raw)) {
       setTab('send');
@@ -109,11 +126,7 @@ export default function App() {
         setSendNote({ kind: 'err', text: 'Bağlantı bulunamadı. http:// ya da https:// ile başlayan bir adres girin.' });
         return;
       }
-      setSendNote({ kind: 'idle', text: 'Sayfada video aranıyor…' });
-      setPageShown(false);
-      setShowSignal(0);
-      setBrowserOpen(true);
-      setPage({ url, id: Date.now() });
+      openPage(url);
       return;
     }
     setSendNote({ kind: 'idle', text: 'Gönderiliyor…' });
@@ -132,6 +145,37 @@ export default function App() {
       setTab('send');
       setSendNote({ kind: 'err', text: e.message });
     }
+  };
+
+  // Another Kodi (or a new address): nothing known about the last one stays.
+  const resetKodi = () => {
+    kodiGen.current++;
+    fails.current = 0;
+    resetKodiState();
+    setStatus(null);
+    setOnline(null);
+    setFailure('');
+    setToast('');
+    setSendNote(NONE);
+  };
+  const switchKodi = (id: string) => {
+    if (id === settings.id) return;
+    resetKodi();
+    select(id);
+  };
+  const removeSaved = (id: string) => {
+    if (id === settings.id) {
+      resetKodi();
+      setPage(null);
+      setSettingsOpen(kodis.length > 1); // stay here to see which one took its place
+    }
+    remove(id);
+  };
+  const saveConnection = async (next: SavedKodi) => {
+    resetKodi();
+    await save(next);
+    setSettingsOpen(false);
+    setTab('playing');
   };
 
   // ---- Share → ShareKodi: waits until a Kodi is set up, then sends ----
@@ -154,14 +198,15 @@ export default function App() {
     : online == null
       ? 'Bağlanıyor…'
       : online
-        ? settings.host
+        ? kodiName(settings)
         : "Kodi'ye ulaşılamıyor";
+  const many = kodis.length > 1;
 
   return (
     <SafeAreaProvider>
       <SafeAreaView style={styles.root} edges={['top', 'left', 'right', 'bottom']}>
         <StatusBar style="light" />
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
           {/* header */}
           <View style={styles.header}>
             {showSettings ? (
@@ -176,15 +221,16 @@ export default function App() {
             ) : (
               <>
                 <Pressable
-                  onPress={() => setSettingsOpen(true)}
+                  onPress={() => (many ? setSwitching(true) : setSettingsOpen(true))}
                   accessibilityRole="button"
-                  accessibilityLabel={`Bağlı Kodi: ${chipText}. Ayarları aç`}
+                  accessibilityLabel={`Bağlı Kodi: ${chipText}. ${many ? 'Kodi değiştir' : 'Ayarları aç'}`}
                   style={({ pressed }) => [styles.chip, pressed && { backgroundColor: c.keyHi }]}
                 >
                   <View style={[styles.dot, { backgroundColor: online == null ? c.edge : online ? c.good : c.bad }]} />
                   <Text style={styles.chipText} numberOfLines={1}>
                     {chipText}
                   </Text>
+                  {many ? <Ionicons name="chevron-down" size={16} color={c.muted} /> : null}
                 </Pressable>
                 <Pressable onPress={() => setSettingsOpen(true)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Ayarlar" style={styles.iconBtn}>
                   <Ionicons name="settings-outline" size={24} color={c.muted} />
@@ -199,19 +245,16 @@ export default function App() {
               <SettingsScreen
                 key={JSON.stringify(settings)}
                 s={settings}
+                kodis={kodis}
+                onSelect={switchKodi}
+                onRemove={removeSaved}
                 onPrefs={save}
-                onSave={async next => {
-                  await save(next);
-                  setOnline(null);
-                  fails.current = 0;
-                  setSettingsOpen(false);
-                  setTab('playing');
-                }}
+                onSave={saveConnection}
               />
             ) : online === false && (tab === 'playing' || tab === 'remote') ? (
               <Offline message={failure} onRetry={refresh} onSettings={() => setSettingsOpen(true)} />
             ) : tab === 'playing' ? (
-              <PlayingTab s={settings} status={status} run={run} goSend={() => setTab('send')} />
+              <PlayingTab s={settings} status={status} run={run} goSend={() => setTab('send')} onError={setToast} />
             ) : tab === 'remote' ? (
               <RemoteTab run={run} onSendLink={url => send(url)} />
             ) : tab === 'history' ? (
@@ -227,7 +270,7 @@ export default function App() {
                 onNote={setToast}
               />
             ) : (
-              <SendTab link={link} setLink={setLink} note={sendNote} onSend={() => send(link)} />
+              <SendTab link={link} setLink={setLink} note={sendNote} onSend={() => send(link)} onOpenPage={url => openPage(url, true)} />
             )}
           </View>
 
@@ -246,6 +289,15 @@ export default function App() {
             <Text style={styles.toast} accessibilityLiveRegion="polite" onPress={() => setToast('')}>
               {toast}
             </Text>
+          ) : null}
+          {switching ? (
+            <Picker<string>
+              title="Kodi seç"
+              value={settings.id}
+              options={kodis.map(k => ({ value: k.id, label: kodiName(k), detail: `${k.host}:${k.port}` }))}
+              onPick={switchKodi}
+              onClose={() => setSwitching(false)}
+            />
           ) : null}
 
           {/* tabs */}
@@ -266,7 +318,9 @@ export default function App() {
                     style={[styles.tab, on && styles.tabOn]}
                   >
                     <Ionicons name={t.icon} size={24} color={on ? c.led : c.muted} />
-                    <Text style={[styles.tabText, on && { color: c.led }]}>{t.label}</Text>
+                    <Text style={[styles.tabText, on && { color: c.led }]} maxFontSizeMultiplier={1.3}>
+                      {t.label}
+                    </Text>
                   </Pressable>
                 );
               })}

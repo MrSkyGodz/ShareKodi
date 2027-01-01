@@ -4,25 +4,30 @@ import { useEffect, useState } from 'react';
 import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { KodiSettings, KodiStatus, authHeaders, clearUpNext, playQueued, remote, removeQueued, seekTo, setAudio, setSubtitle } from '../kodi';
 import { chapterStep, chosenSpeed, currentSpeed, keepSpeed, playingLink, setPlaybackSpeed } from '../playerActions';
+import type { SavedKodi } from '../lists';
+import { chosenSleep } from '../sleep';
 import { c } from '../theme';
 import { Button } from './common';
 import { clock, tick } from './feedback';
 import { Key } from './Key';
 import { langName, trackLabel } from './lang';
 import { Option, Picker } from './Picker';
+import { SleepButton } from './SleepButton';
 import { Slider } from './Slider';
+import { TrackButton } from './TrackButton';
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
 
 type Props = {
-  s: KodiSettings;
+  s: SavedKodi;
   status: KodiStatus | null;
   run: (fn: (s: KodiSettings) => Promise<unknown>) => void;
   goSend: () => void;
+  onError: (text: string) => void;
 };
 
 // Layout B's first tab: what is playing, big, with a draggable timeline and volume.
-export function PlayingTab({ s, status, run, goSend }: Props) {
+export function PlayingTab({ s, status, run, goSend, onError }: Props) {
   const p = status?.playing ?? null;
   const [artFailed, setArtFailed] = useState<string | null>(null);
   const [menu, setMenu] = useState<'sub' | 'audio' | 'speed' | null>(null);
@@ -56,6 +61,8 @@ export function PlayingTab({ s, status, run, goSend }: Props) {
         <Text style={styles.emptyTitle}>{"Kodi'de şu an bir şey oynamıyor"}</Text>
         <Text style={styles.emptyText}>{'Bir bağlantı gönder ya da başka bir uygulamada Paylaş → ShareKodi seç.'}</Text>
         <Button title="Bağlantı gönder" primary onPress={goSend} />
+        {/* a running sleep timer can still be turned off */}
+        {chosenSleep(s.id) ? <SleepButton key={s.id} s={s} remaining={0} onError={onError} /> : null}
       </View>
     );
   }
@@ -164,6 +171,7 @@ export function PlayingTab({ s, status, run, goSend }: Props) {
         />
         <TrackButton icon="musical-notes-outline" label={`Ses: ${nameOf(p.audios, p.audio) || '–'}`} onPress={() => setMenu('audio')} />
         {live ? null : <TrackButton compact icon="speedometer-outline" label={`${rate}x`} a11y={`Oynatma hızı: ${rate}x`} onPress={openSpeed} />}
+        <SleepButton key={s.id} s={s} remaining={live ? 0 : p.total - p.time} onError={onError} />
       </View>
       {menu === 'speed' ? (
         <Picker<number>
@@ -290,32 +298,8 @@ const nameOf = (tracks: { index: number; language: string; name: string }[], ind
   return t ? langName(t.language) || t.name : '';
 };
 
-type TrackProps = { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void; compact?: boolean; a11y?: string };
-
-function TrackButton({ icon, label, onPress, compact, a11y }: TrackProps) {
-  return (
-    <Pressable
-      onPress={() => {
-        tick();
-        onPress();
-      }}
-      accessibilityRole="button"
-      accessibilityLabel={a11y}
-      style={({ pressed }) => [styles.track, compact && styles.trackCompact, pressed && { backgroundColor: c.keyHi }]}
-    >
-      <Ionicons name={icon} size={18} color={c.muted} />
-      <Text style={[styles.trackText, compact && { flex: 0 }]} numberOfLines={1} maxFontSizeMultiplier={1.3}>
-        {label}
-      </Text>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   tracks: { flexDirection: 'row', gap: 10 },
-  track: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 14, borderRadius: 12, backgroundColor: c.key },
-  trackCompact: { flex: 0, gap: 6, paddingHorizontal: 12 },
-  trackText: { flex: 1, color: c.ink, fontSize: 14 },
   wrap: { flex: 1, gap: 16, padding: 20, paddingBottom: 8 },
   art: {
     width: '100%',

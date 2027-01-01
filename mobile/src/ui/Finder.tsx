@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
 import { HOOK_JS } from '../finder/hookSource';
 import { Found, SUBTITLE, addFound, autoPick, describe, howLabel, parseFound, quality, readFileNote, shortUrl, ranked, subtitles } from '../finder/finds';
+import { noteBrowsed, saveFavorite, useFavorites } from '../favorites';
 import { saveVisit } from '../history';
 import { HelperStatus, helperStatus, playFound } from '../finder/play';
 import { KodiSettings } from '../kodi';
@@ -106,6 +107,11 @@ export function Finder({ s, url, onSent, onHide, showSignal, onVisible, open }: 
   const loaded = useRef(false); // the first page has loaded: from then on, no jumping to other sites while hidden
   const [canGoBack, setCanGoBack] = useState(false);
   const [folded, setFolded] = useState(false);
+  const favorite = useFavorites().includes(current);
+
+  useEffect(() => {
+    if (/^https?:/i.test(current)) noteBrowsed(current);
+  }, [current]);
 
   useEffect(() => {
     started.current = Date.now();
@@ -223,6 +229,18 @@ export function Finder({ s, url, onSent, onHide, showSignal, onVisible, open }: 
                 }
               })()}
             </Text>
+            <Pressable
+              onPress={() => {
+                tick();
+                saveFavorite(current);
+              }}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={favorite ? 'Favorilerde' : 'Favorilere ekle'}
+              style={styles.icon}
+            >
+              <Ionicons name={favorite ? 'star' : 'star-outline'} size={24} color={favorite ? c.led : c.ink} />
+            </Pressable>
             <Pressable
               onPress={back}
               hitSlop={8}

@@ -138,6 +138,12 @@ export const playQueued = (s: KodiSettings, position: number): Promise<unknown> 
 export const removeQueued = (s: KodiSettings, position: number): Promise<unknown> => core.removeQueued(kodiEnv(s), position);
 export const clearUpNext = (s: KodiSettings): Promise<void> => core.clearUpNext(kodiEnv(s));
 
+// Minutes until Kodi stops (0: off), by the helper (SLEEP_HELPER or newer).
+export const setSleep = (s: KodiSettings, minutes: number) => core.setSleep(kodiEnv(s), minutes);
+
+// What is remembered about the Kodi in use: forgotten when another one is chosen.
+export const resetKodiState = () => queueLabels.clear();
+
 // ---------- remote ----------
 
 async function activePlayer(s: KodiSettings): Promise<number | null> {

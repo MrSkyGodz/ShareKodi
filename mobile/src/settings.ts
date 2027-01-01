@@ -1,25 +1,45 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState } from 'react';
-import type { KodiSettings } from './kodi';
+import { EMPTY_STORE, KodiStore, SavedKodi, readStore, removeKodi, selectedKodi, upsertKodi } from './lists';
 
-const KEY = 'sharekodi.settings';
-export const DEFAULTS: KodiSettings = { host: '', port: 8080, user: 'kodi', pass: '' };
+const KEY = 'sharekodi.kodis';
+const OLD_KEY = 'sharekodi.settings'; // the single connection, before there could be several
+
+async function read(): Promise<KodiStore> {
+  const raw = await AsyncStorage.getItem(KEY);
+  const oldRaw = raw == null ? await AsyncStorage.getItem(OLD_KEY) : null;
+  const { store, migrated } = readStore(raw, oldRaw);
+  if (migrated) {
+    // the old copy (with its password) goes only once the new one is written
+    await AsyncStorage.setItem(KEY, JSON.stringify(store))
+      .then(() => AsyncStorage.removeItem(OLD_KEY))
+      .catch(() => {});
+  }
+  return store;
+}
 
 export function useSettings() {
-  const [settings, setSettings] = useState<KodiSettings>(DEFAULTS);
+  const [store, setStore] = useState<KodiStore>(EMPTY_STORE);
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
-    AsyncStorage.getItem(KEY)
-      .then(raw => raw && setSettings({ ...DEFAULTS, ...JSON.parse(raw) }))
+    read()
+      .then(setStore)
       .catch(() => {})
       .finally(() => setLoaded(true));
   }, []);
 
-  const save = async (next: KodiSettings) => {
-    setSettings(next);
+  const write = async (next: KodiStore) => {
+    setStore(next);
     await AsyncStorage.setItem(KEY, JSON.stringify(next));
   };
 
-  return { settings, save, loaded };
+  return {
+    settings: selectedKodi(store), // the same object until the store changes
+    kodis: store.list,
+    loaded,
+    save: (k: SavedKodi) => write(upsertKodi(store, k, Date.now().toString(36))),
+    select: (id: string) => write({ ...store, selected: id }),
+    remove: (id: string) => write(removeKodi(store, id)),
+  };
 }

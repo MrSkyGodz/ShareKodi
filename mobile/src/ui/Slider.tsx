@@ -102,7 +102,9 @@ export function Slider({ value, max, onCommit, label, format, step, disabled, bi
       />
       {drag != null ? (
         <View pointerEvents="none" style={[styles.bubble, { left: `${pct}%` }]}>
-          <Text style={styles.bubbleText}>{format(drag)}</Text>
+          <Text style={styles.bubbleText} maxFontSizeMultiplier={1.3}>
+            {format(drag)}
+          </Text>
         </View>
       ) : null}
     </View>
