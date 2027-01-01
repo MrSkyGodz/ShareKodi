@@ -17,8 +17,8 @@ build:
             || { grep -n -B3 -A25 -E "error:|\*\* BUILD FAILED" xcodebuild.log | tail -300; exit 1; }
           test -f build/Build/Products/Release-iphoneos/ShareKodi.app/ShareKodi
           mkdir -p Payload && cp -R build/Build/Products/Release-iphoneos/ShareKodi.app Payload/
-          zip -qr ShareKodi-unsigned.ipa Payload
+          zip -qr "$HOME/ShareKodi-unsigned.ipa" Payload # an absolute path: the upload step runs from another folder
     - eas/upload_artifact:
         name: Upload the app
         inputs:
-          path: ShareKodi-unsigned.ipa
+          path: ${ eas.env.HOME }/ShareKodi-unsigned.ipa

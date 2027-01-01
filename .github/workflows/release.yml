@@ -45,26 +45,21 @@ jobs:
         with: { name: android, path: "dist/ShareKodi.apk\ndist/ShareKodi-GooglePlay.aab" }
 
   ios:
-    runs-on: macos-26
+    # Built on EAS's Mac image (Xcode 27, which GitHub's runners lack); mobile/.eas/build/ios-unsigned.yml.
+    # Unsigned: Sideloadly (or any signing tool) signs it with the user's own Apple ID.
+    runs-on: ubuntu-latest
     defaults: { run: { working-directory: mobile } }
+    env: { EXPO_TOKEN: '${{ secrets.EXPO_TOKEN }}' }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm, cache-dependency-path: mobile/package-lock.json }
-      - run: npm ci
-      - run: npx expo prebuild -p ios
-      # Expo's native code wants the newest Xcode (27), not the runner's default
-      - run: ls -d /Applications/Xcode_*.app && sudo xcode-select -s "$(ls -d /Applications/Xcode_2*.app | grep -v beta | sort -V | tail -1)" && xcodebuild -version
-      # Unsigned: Sideloadly (or any signing tool) signs it with the user's own Apple ID.
+        with: { node-version: 22 }
       - run: |
-          xcodebuild -workspace ios/ShareKodi.xcworkspace -scheme ShareKodi -configuration Release \
-            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > xcodebuild.log 2>&1 \
-            || { grep -n -B3 -A25 -E "error:|\*\* BUILD FAILED|Command PhaseScriptExecution failed" xcodebuild.log | tail -300; exit 1; }
-          test -f build/Build/Products/Release-iphoneos/ShareKodi.app/ShareKodi # the app binary, not an empty folder
-          mkdir -p Payload ../dist
-          cp -R build/Build/Products/Release-iphoneos/ShareKodi.app Payload/
-          zip -qr ../dist/ShareKodi-unsigned.ipa Payload
+          set -o pipefail
+          npx --yes eas-cli@latest build -p ios --profile ios-unsigned --non-interactive --wait --json > build.json
+          url=$(node -e 'console.log(require("./build.json")[0].artifacts.applicationArchiveUrl)')
+          mkdir -p ../dist && curl -fsSL "$url" -o ../dist/ShareKodi-unsigned.ipa
+          unzip -l ../dist/ShareKodi-unsigned.ipa | grep -q 'Payload/ShareKodi.app/ShareKodi$' # the app binary, not an empty folder
       - uses: actions/upload-artifact@v4
         with: { name: ios, path: dist/ShareKodi-unsigned.ipa }
 
