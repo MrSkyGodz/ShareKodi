@@ -354,63 +354,6 @@ const FETCH_OPTIONS = { credentials: 'omit' };
 let scanning = false;
 let stopRequested = false;
 
-// ---------- turning on remote control over the WebSocket ----------
-
-// A WebSocket to Kodi for a few calls; each may wait for an answer on the TV.
-function kodiSocket(host) {
-  return new Promise((resolve, reject) => {
-    const ws = new WebSocket(`ws://${host}:${WS_PORT}/jsonrpc`);
-    const waiting = new Map();
-    let id = 0;
-    const fail = () => {
-      clearTimeout(opening);
-      const e = new Error(t('opt_remote_fail'));
-      reject(e);
-      for (const w of waiting.values()) w.reject(e);
-      waiting.clear();
-    };
-    const opening = setTimeout(() => { fail(); ws.close(); }, PROBE_TIMEOUT * 2);
-    ws.onerror = ws.onclose = fail;
-    ws.onmessage = e => {
-      let m;
-      try { m = JSON.parse(String(e.data)); } catch { return; }
-      const w = waiting.get(m?.id);
-      if (!w) return; // Kodi's own notifications
-      waiting.delete(m.id);
-      if (m.error) w.reject(new Error(m.error.message || t('err_kodi')));
-      else w.resolve(m.result);
-    };
-    ws.onopen = () => {
-      clearTimeout(opening);
-      resolve({
-        close: () => ws.close(),
-        call: (method, params) => new Promise((res, rej) => {
-          const n = ++id;
-          const timer = setTimeout(() => { waiting.delete(n); rej(new Error(t('opt_remote_fail'))); }, 90000);
-          waiting.set(n, { resolve: r => { clearTimeout(timer); res(r); }, reject: err => { clearTimeout(timer); rej(err); } });
-          ws.send(JSON.stringify({ jsonrpc: '2.0', id: n, method, params }));
-        })
-      });
-    };
-  });
-}
-
-async function turnOnRemote(host, password) {
-  const kodi = await kodiSocket(host);
-  try {
-    const get = async setting => (await kodi.call('Settings.GetSettingValue', { setting }))?.value;
-    const set = (setting, value) => kodi.call('Settings.SetSettingValue', { setting, value });
-    // the password first: the web server is never on without one
-    await set('services.webserverpassword', password);
-    await set('services.webserverauthentication', true).catch(() => {}); // on by default
-    await set('services.webserver', true); // Kodi asks "Proceed?" on screen
-    if (await get('services.webserver') !== true) throw new Error(t('opt_remote_declined'));
-    return { port: Number(await get('services.webserverport')) || 8080, user: await get('services.webserverusername') || 'kodi' };
-  } finally {
-    kodi.close();
-  }
-}
-
 // The found Kodi's row becomes a password box.
 function remoteForm(li, host) {
   const form = document.createElement('form');
@@ -430,7 +373,9 @@ function remoteForm(li, host) {
     button.disabled = true;
     setResult(t('opt_remote_wait'));
     try {
-      const r = await turnOnRemote(host, input.value);
+      const r = await turnOnRemote(host, input.value).catch(e => {
+        throw new Error(e.message === 'fail' ? t('opt_remote_fail') : e.message === 'declined' ? t('opt_remote_declined') : e.message);
+      });
       await useFound(host, r.port);
       $('host').value = host;
       $('port').value = r.port;

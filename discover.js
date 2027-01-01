@@ -77,6 +77,66 @@ function probeWs(host) {
   });
 }
 
+// ---------- turning on remote control over the WebSocket ----------
+
+// A WebSocket to Kodi for a few calls; each may wait for an answer on the TV.
+// Errors: Error('fail') when Kodi does not answer, else Kodi's own message.
+function kodiSocket(host) {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(`ws://${host}:${WS_PORT}/jsonrpc`);
+    const waiting = new Map();
+    let id = 0;
+    const fail = () => {
+      clearTimeout(opening);
+      const e = new Error('fail');
+      reject(e);
+      for (const w of waiting.values()) w.reject(e);
+      waiting.clear();
+    };
+    const opening = setTimeout(() => { fail(); ws.close(); }, PROBE_TIMEOUT * 2);
+    ws.onerror = ws.onclose = fail;
+    ws.onmessage = e => {
+      let m;
+      try { m = JSON.parse(String(e.data)); } catch { return; }
+      const w = waiting.get(m?.id);
+      if (!w) return; // Kodi's own notifications
+      waiting.delete(m.id);
+      if (m.error) w.reject(new Error(m.error.message || 'fail'));
+      else w.resolve(m.result);
+    };
+    ws.onopen = () => {
+      clearTimeout(opening);
+      resolve({
+        close: () => ws.close(),
+        call: (method, params) => new Promise((res, rej) => {
+          const n = ++id;
+          const timer = setTimeout(() => { waiting.delete(n); rej(new Error('fail')); }, 90000);
+          waiting.set(n, { resolve: r => { clearTimeout(timer); res(r); }, reject: err => { clearTimeout(timer); rej(err); } });
+          ws.send(JSON.stringify({ jsonrpc: '2.0', id: n, method, params }));
+        })
+      });
+    };
+  });
+}
+
+// Turns on "Allow remote control via HTTP" for a Kodi the scan found with it off.
+// Returns {port, user}; throws Error('fail'), Error('declined') (No on the TV) or Kodi's message.
+async function turnOnRemote(host, password) {
+  const kodi = await kodiSocket(host);
+  try {
+    const get = async setting => (await kodi.call('Settings.GetSettingValue', { setting }))?.value;
+    const set = (setting, value) => kodi.call('Settings.SetSettingValue', { setting, value });
+    // the password first: the web server is never on without one
+    await set('services.webserverpassword', password);
+    await set('services.webserverauthentication', true).catch(() => {}); // on by default
+    await set('services.webserver', true); // Kodi asks "Proceed?" on screen
+    if (await get('services.webserver') !== true) throw new Error('declined');
+    return { port: Number(await get('services.webserverport')) || 8080, user: await get('services.webserverusername') || 'kodi' };
+  } finally {
+    kodi.close();
+  }
+}
+
 // Both ways at once; the WebSocket's answer wins, as it knows the web port.
 async function probeBoth(host, port, scheme, options = {}) {
   const [web, ws] = await Promise.all([probe(host, port, scheme, options), probeWs(host)]);

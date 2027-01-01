@@ -2,8 +2,10 @@
 // (discoverCore.ts, from discover.js): Kodi's usual hostnames, then a /24 scan. The phone knows
 // its own address, so its subnet goes first.
 import * as Network from 'expo-network';
-import { HOSTNAMES, probeBoth, runPool, subnetHosts, subnetsToScan } from './discoverCore';
+import { HOSTNAMES, probeBoth, runPool, subnetHosts, subnetsToScan, turnOnRemote } from './discoverCore';
 import { t } from './i18n';
+
+export { turnOnRemote };
 
 // off: Kodi is there but remote control over HTTP is turned off, so it can't be used yet
 export type Found = { host: string; port: number; open: boolean; off?: boolean };

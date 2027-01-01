@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
-import { Found, scan } from '../discover';
+import { Found, scan, turnOnRemote } from '../discover';
 import { kodiVersion } from '../kodi';
 import { SavedKodi, kodiName } from '../lists';
 import { c } from '../theme';
@@ -42,6 +42,8 @@ export function SettingsScreen({
   const [found, setFound] = useState<Found[]>([]);
   const [scanning, setScanning] = useState(false);
   const [step, setStep] = useState('');
+  const [offHost, setOffHost] = useState<string | null>(null); // a found Kodi with remote control off
+  const [busy, setBusy] = useState(false);
   const stop = useRef(false);
   const [langMenu, setLangMenu] = useState<'audio' | 'sub' | null>(null);
   const passRef = useRef<React.ComponentRef<typeof TextInput>>(null);
@@ -70,6 +72,7 @@ export function SettingsScreen({
     stop.current = false;
     setScanning(true);
     setFound([]);
+    setOffHost(null);
     setNote(NONE);
     const port = Number(form.port) || 8080;
     let n = 0;
@@ -104,8 +107,10 @@ export function SettingsScreen({
       ? toForm(saved)
       : { ...form, id: here ? form.id : '', name: here ? form.name : '', pass: other ? '' : form.pass, host: f.host, port: String(f.port) };
     setForm(next);
+    setOffHost(f.off ? f.host : null);
     // nothing answers on the web port yet: no test, just how to turn it on
     if (f.off) {
+      passRef.current?.focus();
       setNote({
         kind: 'err',
         text: t('remote_off', { host: f.host }),
@@ -114,6 +119,31 @@ export function SettingsScreen({
     else {
       setNote({ kind: 'idle', text: t('needs_pass_note', { host: f.host }) });
       passRef.current?.focus();
+    }
+  };
+
+  // The password typed in the form becomes Kodi's; Kodi asks to confirm on the TV.
+  const turnOn = async () => {
+    if (!offHost || busy) return;
+    if (!form.pass) {
+      setNote({ kind: 'err', text: t('remote_pass_needed') });
+      passRef.current?.focus();
+      return;
+    }
+    setBusy(true);
+    setNote({ kind: 'idle', text: t('remote_wait') });
+    try {
+      const r = await turnOnRemote(offHost, form.pass);
+      const next = { ...form, host: offHost, port: String(r.port), user: r.user, https: false };
+      setForm(next);
+      setOffHost(null);
+      await new Promise(done => setTimeout(done, 1500)); // the web server takes a moment to start
+      await test(next);
+    } catch (e: any) {
+      const m = e?.message;
+      setNote({ kind: 'err', text: m === 'fail' ? t('remote_fail') : m === 'declined' ? t('remote_declined') : m || t('remote_fail') });
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -184,6 +214,12 @@ export function SettingsScreen({
           </Pressable>
         ))}
         {step ? <Text style={ui.note}>{step}</Text> : null}
+        {offHost ? (
+          <>
+            <NoteText note={note} />
+            <Button primary title={t('remote_on')} onPress={turnOn} />
+          </>
+        ) : null}
         {scanning ? (
           <Button
             title={t('stop')}

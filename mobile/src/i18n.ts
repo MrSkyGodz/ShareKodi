@@ -205,7 +205,12 @@ export const tr = {
   // settings
   connected: 'Bağlandı: {name}',
   remote_off:
-    '{host} adresinde Kodi var ama HTTP üzerinden uzaktan kontrol kapalı. Kodi\'de Ayarlar → Hizmetler → Kontrol: önce bir şifre belirleyin (kullanıcı adı: kodi), sonra "HTTP üzerinden uzaktan kontrole izin ver" seçeneğini açın ve bağlantıyı test edin.',
+    "{host} adresinde Kodi var ama HTTP üzerinden uzaktan kontrol kapalı. Şifre alanına Kodi için yeni bir şifre yaz ve \"Uzaktan kontrolü aç\"a bas; televizyonda onay sorusu çıkarsa Evet'i seç.",
+  remote_on: 'Uzaktan kontrolü aç',
+  remote_pass_needed: 'Önce şifre alanına Kodi için yeni bir şifre yaz.',
+  remote_wait: "Televizyonda onay sorusu çıkarsa Evet'i seç…",
+  remote_declined: "Uzaktan kontrol açılmadı. Televizyondaki soruda Evet'i seçip tekrar dene.",
+  remote_fail: "Kodi'den yanıt alınamadı.",
   needs_pass_note: "{host} şifre istiyor. Kodi'deki şifreyi gir, sonra Kaydet.",
   kodi_delete_title: "Kodi'yi sil",
   kodi_delete_confirm: "{name} kayıtlı Kodi'lerden silinsin mi?",
@@ -476,7 +481,12 @@ export const en: Record<Key, string> = {
   scan_title: 'Kodis on the network',
   connected: 'Connected: {name}',
   remote_off:
-    'There is a Kodi at {host}, but remote control over HTTP is off. In Kodi, Settings → Services → Control: set a password first (username: kodi), then turn on "Allow remote control via HTTP" and test the connection.',
+    'There is a Kodi at {host}, but remote control over HTTP is off. Type a new password for Kodi in the Password field and press "Turn on remote control"; if the TV asks to confirm, choose Yes.',
+  remote_on: 'Turn on remote control',
+  remote_pass_needed: 'First type a new password for Kodi in the Password field.',
+  remote_wait: 'If the TV asks to confirm, choose Yes…',
+  remote_declined: 'Remote control was not turned on. Choose Yes on the TV and try again.',
+  remote_fail: 'No answer from Kodi.',
   needs_pass_note: "{host} asks for a password. Enter Kodi's password, then Save.",
   kodi_delete_title: 'Delete Kodi',
   kodi_delete_confirm: 'Delete {name} from the saved Kodis?',
