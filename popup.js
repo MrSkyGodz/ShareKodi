@@ -475,12 +475,21 @@ function renderVolume(app) {
   document.querySelector('[data-act="mute"]').setAttribute('aria-pressed', String(!!app.muted));
 }
 
-// The web picture behind Kodi's image:// wrapper. Kodi's own /image/ path needs the password, which an <img> can't send.
-function webArt(item) {
+// Kodi serves the picture behind its password, which an <img> can't send: the background fetches it.
+let artFor = '';
+let artData = '';
+async function loadArt(item) {
   const a = item.art || {};
   const src = a.poster || a.thumb || a.fanart || item.thumbnail || '';
-  const inner = safeDecode(src.replace(/^image:\/\//, '').replace(/\/$/, ''));
-  return /^https?:\/\//i.test(inner) ? inner : '';
+  if (src === artFor) return showArt(artData);
+  artFor = src;
+  artData = '';
+  showArt('');
+  if (!src) return;
+  const r = await msg({ type: 'art', src });
+  if (artFor !== src) return;
+  artData = r.ok ? r.result || '' : '';
+  showArt(artData);
 }
 
 let badArt = '';
@@ -524,7 +533,7 @@ async function refreshNow() {
     const item = it?.item || {};
     nowFile = (item.file || '').split('|')[0];
     document.body.classList.remove('idle');
-    showArt(webArt(item));
+    loadArt(item);
     $('nowTitle').textContent = item.title || item.label || safeDecode(nowFile.split(/[/?#]/).filter(Boolean).pop() || '') || 'Kodi';
     $('nowTitle').title = $('miniTitle').textContent = $('nowTitle').textContent;
     $('copyNow').hidden = !/^https?:/i.test(nowFile);

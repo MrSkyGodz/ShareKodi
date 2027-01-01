@@ -568,6 +568,24 @@ async function kodiRpc(method, params) {
   return json.result;
 }
 
+// The picture of what Kodi plays, through Kodi's /image/ path with the password, as the phone app gets it.
+async function kodiArt(src) {
+  if (typeof src !== 'string' || !src || /^image:\/\/Default/i.test(src)) return '';
+  const { current: s } = await savedKodis();
+  if (!s?.host) return '';
+  const pass = await kodiPass(s.id);
+  const headers = s.user || pass ? { Authorization: 'Basic ' + base64(`${s.user}:${pass}`) } : {};
+  const res = await fetch(`${s.https ? 'https' : 'http'}://${s.host}:${s.port}/image/${encodeURIComponent(src)}`,
+    { headers, signal: AbortSignal.timeout(8000) }).catch(() => null);
+  const type = res?.ok ? res.headers.get('content-type') || '' : '';
+  if (!type.startsWith('image/')) return '';
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  if (bytes.length > 3e6) return '';
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return `data:${type};base64,${btoa(bin)}`;
+}
+
 // ---------- Kodi helper add-on (plugin.video.sharekodi), optional ----------
 // The queue and the hand-over to the helper are in kodicore.js, shared with the phone app.
 
@@ -901,6 +919,8 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     // (The options page runs in a tab too, so the sender's address is what tells them apart.)
     if (msg.type !== 'found' && !sender.url?.startsWith(chrome.runtime.getURL(''))) throw new Error(t('err_not_allowed'));
     switch (msg.type) {
+      case 'art':
+        return kodiArt(msg.src);
       case 'rpc':
         if (msg.method === 'Input.ExecuteAction' && REMOTE_ACTIONS.has(msg.params?.action)) return kodiRpc(msg.method, msg.params);
         if (!REMOTE_METHODS.has(msg.method) && !setupAllowed(msg.method, msg.params || {})) {
