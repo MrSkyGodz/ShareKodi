@@ -1,4 +1,4 @@
-// Copies the extension's shared files into the app, so both use the same code:
+// Copies the extension's shared files (in ../extension) into the app, so both use the same code:
 //   content/hook.js -> src/finder/hookSource.ts (a string, injected into pages)
 //   videosize.js    -> src/finder/videosize.ts (a module)
 //   langprefs.js    -> src/langprefs.ts (a module)
@@ -12,7 +12,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const read = p => readFileSync(join(here, '..', '..', p), 'utf8').replace(/\r\n/g, '\n');
+const read = p => readFileSync(join(here, '..', '..', 'extension', p), 'utf8').replace(/\r\n/g, '\n');
 const outputs = [
   {
     out: join(here, '..', 'src', 'finder', 'hookSource.ts'),

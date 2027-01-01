@@ -8,7 +8,7 @@ Arayüz Türkçe ve İngilizce. Dil, tarayıcının diline göre kendiliğinden 
 
 1. Kodi: **Ayarlar → Hizmetler → Kontrol → "HTTP üzerinden uzaktan kontrole izin ver"** seçeneğini aç. Port, kullanıcı adı ve şifreyi not al.
 2. Chrome'da `chrome://extensions` (Edge'de `edge://extensions`) sayfasını aç, **Geliştirici modu**nu aç.
-3. **Paketlenmemiş öğe yükle** → bu klasörü seç.
+3. **Paketlenmemiş öğe yükle** → `extension` klasörünü seç.
 4. Kurulumdan sonra **Ayarlar** sayfası açılır. **Ağda otomatik bul → Ara** ile Kodi'yi bul ve **Seç**'e bas, ya da IP adresini elle gir. Kullanıcı adı ve şifreyi girip **Bağlantıyı test et** ile dene.
 
 ### Otomatik bulma nasıl çalışır

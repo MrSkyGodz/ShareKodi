@@ -58,7 +58,7 @@ def main():
         src = os.path.join(KODI, addon_id)
         if not os.path.isfile(os.path.join(src, 'addon.xml')):
             continue
-        shutil.copyfile(os.path.join(ROOT, 'icons', 'icon128.png'), os.path.join(src, 'icon.png'))
+        shutil.copyfile(os.path.join(ROOT, 'extension', 'icons', 'icon128.png'), os.path.join(src, 'icon.png'))
         with open(os.path.join(src, 'addon.xml'), encoding='utf-8') as f:
             xml = f.read()
         version = versions[addon_id] = version_of(xml)

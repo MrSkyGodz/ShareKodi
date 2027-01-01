@@ -10,3 +10,6 @@ __pycache__/
 store/promo/node_modules/
 store/promo/out/
 store/promo/build/
+
+# rendered promo videos (attach to a Release instead)
+store/video/*.mp4
