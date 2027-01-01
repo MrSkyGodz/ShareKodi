@@ -1,0 +1,24 @@
+# An unsigned iPhone app (.ipa) for Sideloadly: the user signs it with their own Apple ID.
+# Runs on EAS's Mac image (Xcode 27), which GitHub's runners don't have yet.
+build:
+  name: Unsigned iPhone app
+  steps:
+    - eas/checkout
+    - eas/install_node_modules
+    - eas/prebuild
+    - run:
+        name: Build without signing
+        command: |
+          set -o pipefail
+          cd ios && pod install && cd ..
+          xcodebuild -workspace ios/ShareKodi.xcworkspace -scheme ShareKodi -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > xcodebuild.log 2>&1 \
+            || { grep -n -B3 -A25 -E "error:|\*\* BUILD FAILED" xcodebuild.log | tail -300; exit 1; }
+          test -f build/Build/Products/Release-iphoneos/ShareKodi.app/ShareKodi
+          mkdir -p Payload && cp -R build/Build/Products/Release-iphoneos/ShareKodi.app Payload/
+          zip -qr ShareKodi-unsigned.ipa Payload
+    - eas/upload_artifact:
+        name: Upload the app
+        inputs:
+          path: ShareKodi-unsigned.ipa
