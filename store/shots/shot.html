@@ -36,8 +36,8 @@
 <script>
 const q = new URLSearchParams(location.search);
 const T = {
-  playing: { tr: ['Ne oynuyorsa tek ekranda', 'Filmin resmi, süre, −10 / +30 atlama, altyazı ve ses dili. Sıradaki bölümler hemen altında.'],
-             en: ['What\'s playing, on one screen', 'The film\'s picture, time, −10 / +30 skips, subtitles and audio. The next episodes right below.'] },
+  playing: { tr: ['Ne oynuyorsa tek ekranda', 'Filmin resmi, süre, önceki / sonraki bölüm, altyazı ve ses dili. Sıradakiler hemen altında.'],
+             en: ['What\'s playing, on one screen', 'The film\'s picture, time, previous / next episode, subtitles and audio. Up next right below.'] },
   remote: { tr: ['Kodi kumandası tarayıcında', 'Menülerde gez, Kodi\'ye yazı gönder, sesi ayarla. Birden fazla Kodi arasında tek tıkla geç.'],
             en: ['A Kodi remote in your browser', 'Move through menus, type into Kodi, set the volume. Switch between your Kodis in one click.'] },
   videos: { tr: ['Sayfadaki videoyu Kodi\'de aç', 'Gömülü oynatıcılardaki videoları da bulur, çözünürlüğünü gösterir. Hemen oynat ya da sıraya ekle.'],
@@ -102,7 +102,7 @@ else {
     setTimeout(() => box.style.setProperty('--h', Math.min(d.body.scrollHeight, 600) + 'px'), 900);
   }, 1200);
   fetch('/extension/popup.html').then(r => r.text()).then(html => {
-    f.srcdoc = html.replace('<head>', `<head><base href="/extension/"><script>window.MOCK = { lang: '${lang}' }<\/script><script src="/store/shots/mock.js"><\/script>`);
+    f.srcdoc = html.replace('<head>', `<head><base href="/extension/"><style>*{transition:none!important}</style><script>window.MOCK = { lang: '${lang}' }<\/script><script src="/store/shots/mock.js"><\/script>`);
   });
 }
 </script>

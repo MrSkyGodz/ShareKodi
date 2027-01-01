@@ -406,6 +406,7 @@ async function refreshUpNext() {
   if (key === upNextKey) return;
   upNextKey = key;
   $('upNext').hidden = !items.length;
+  $('nextItem').disabled = !items.length;
   $('upNextTitle').textContent = t('up_next', { n: items.length });
   $('upNextList').replaceChildren(...items.map(q => {
     const li = document.createElement('li');
@@ -526,7 +527,7 @@ async function refreshNow() {
       rpc('Player.GetItem', { playerid: player, properties: ['title', 'file', 'showtitle', 'art', 'thumbnail'] }),
       rpc('Player.GetProperties', {
         playerid: player,
-        properties: ['time', 'totaltime', 'percentage', 'speed', 'subtitleenabled', 'currentsubtitle', 'subtitles', 'currentaudiostream', 'audiostreams']
+        properties: ['time', 'totaltime', 'percentage', 'speed', 'subtitleenabled', 'currentsubtitle', 'subtitles', 'currentaudiostream', 'audiostreams', 'position']
       })
     ]);
     props = pr;
@@ -579,7 +580,6 @@ async function cycleSubtitle() {
   }
 }
 
-const executeAction = action => player != null && rpc('Input.ExecuteAction', { action });
 
 // The shared KodiCore.setSpeed turns on "Sync playback to display" when a tempo needs it.
 async function setSpeed(value) {
@@ -599,8 +599,15 @@ const ACTIONS = {
   mute: () => rpc('Application.SetMute', { mute: 'toggle' }),
   volup: () => rpc('Application.SetVolume', { volume: 'increment' }),
   voldown: () => rpc('Application.SetVolume', { volume: 'decrement' }),
-  back600: () => executeAction('bigstepback'),
-  fwd600: () => executeAction('bigstepforward'),
+  // Like a music player: a few seconds in, back to the start; at the start, the previous item.
+  prevItem: () => {
+    if (player == null) return;
+    if (seconds(props?.time) > 3 || !(props?.position > 0)) {
+      return rpc('Player.Seek', { playerid: player, value: { time: { hours: 0, minutes: 0, seconds: 0, milliseconds: 0 } } });
+    }
+    return rpc('Player.GoTo', { playerid: player, to: 'previous' });
+  },
+  nextItem: () => player != null && rpc('Player.GoTo', { playerid: player, to: 'next' }),
   sub: cycleSubtitle,
   audio: () => {
     if (player == null) return;

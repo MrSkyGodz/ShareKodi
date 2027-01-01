@@ -99,7 +99,7 @@ const STRINGS = {
     sub_need_helper: 'Altyazı dosyası için Kodi\'deki ShareKodi yardımcısı {v} ya da yeni olmalı.',
     speed_unsupported: 'Bu Kodi bu hızda oynatamadı, normal hıza dönüldü. Kodi\'de ses "passthrough" açıksa kapatmak işe yarayabilir.',
     chprev: 'Önceki bölüm (yoksa büyük adım)', chnext: 'Sonraki bölüm (yoksa büyük adım)',
-    back600: '10 dk geri', fwd600: '10 dk ileri',
+    prev_item: 'Önceki video (ya da baştan)', next_item: 'Sıradaki video',
     // popup: remote
     now_offline: "Kodi'ye bağlanılamıyor", key_space: 'Boşluk', key_next: '{k}: sıradaki',
     now_idle: 'Oynayan video yok',
@@ -331,7 +331,7 @@ const STRINGS = {
     sub_need_helper: 'Subtitle files need the ShareKodi helper {v} or newer in Kodi.',
     speed_unsupported: 'This Kodi could not play at that speed, so it is back to normal. Turning off audio passthrough in Kodi may help.',
     chprev: 'Previous chapter (or big step)', chnext: 'Next chapter (or big step)',
-    back600: 'Back 10 min', fwd600: 'Forward 10 min',
+    prev_item: 'Previous video (or from the start)', next_item: 'Next video',
     now_offline: "Can't reach Kodi", key_space: 'Space', key_next: '{k}: next',
     now_idle: 'Nothing is playing',
     copy_now: 'Copy the playing address',

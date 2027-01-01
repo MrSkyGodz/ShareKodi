@@ -21,7 +21,7 @@ The store shows this as plain text: keep the emoji headings and the • bullets.
 📺 ShareKodi sends the video you are watching in your browser to Kodi on your TV, and turns the browser into a Kodi remote.
 
 ✨ WHAT'S NEW IN 1.4.0
-• New "Playing" tab: the film's picture, a big play button, −10 / −30 / +30 / +10, subtitles, audio and volume on one screen.
+• New "Playing" tab: the film's picture, a big play button, previous / next video, −30 / +30, subtitles, audio and volume on one screen.
 • Up next: queue videos in Kodi and play, remove or clear them from the browser.
 • Resolution in the list: see 1920x1080, 1280x720… next to each found video before you send it.
 • Kodi shows the page's title and picture instead of a bare file name.
@@ -60,7 +60,7 @@ Kodi is a trademark of the XBMC Foundation. ShareKodi is an independent project,
 📺 ShareKodi, tarayıcıda izlediğin videoyu televizyondaki Kodi'ye gönderir ve tarayıcını Kodi kumandasına çevirir.
 
 ✨ 1.4.0'DA YENİ
-• Yeni "Oynatılan" sekmesi: filmin resmi, büyük oynat düğmesi, −10 / −30 / +30 / +10, altyazı, ses dili ve ses tek ekranda.
+• Yeni "Oynatılan" sekmesi: filmin resmi, büyük oynat düğmesi, önceki / sonraki video, −30 / +30, altyazı, ses dili ve ses tek ekranda.
 • Sıradakiler: videoları Kodi'de sıraya ekle; tarayıcıdan oynat, çıkar ya da sırayı temizle.
 • Listede çözünürlük: bulunan her videonun yanında 1920x1080, 1280x720… göndermeden önce görünür.
 • Kodi çıplak dosya adı yerine sayfanın başlığını ve resmini gösterir.

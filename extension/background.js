@@ -795,7 +795,7 @@ const REMOTE_METHODS = new Set([
   'Input.Up', 'Input.Down', 'Input.Left', 'Input.Right', 'Input.Select', 'Input.Back',
   'Input.Home', 'Input.ContextMenu', 'Input.Info', 'Input.SendText', 'Player.SetTempo', 'Player.SetSpeed',
   'Player.GetActivePlayers', 'Player.GetItem', 'Player.GetProperties', 'Player.PlayPause',
-  'Player.Stop', 'Player.Seek', 'Player.SetSubtitle', 'Player.SetAudioStream',
+  'Player.Stop', 'Player.Seek', 'Player.GoTo', 'Player.SetSubtitle', 'Player.SetAudioStream',
   'Application.GetProperties', 'Application.SetVolume', 'Application.SetMute',
   'XBMC.GetInfoLabels'
 ]);
@@ -807,8 +807,6 @@ const SETUP_WINDOWS = [ // window and the only parameters it may be opened with
   ['addonbrowser', 'addons://install/'], ['addonbrowser', 'addons://repos/'],
   ['videos', `plugin://${HELPER_ID}/`, 'return']
 ].map(w => JSON.stringify(w));
-// The remote's chapter and 10 minute buttons; Input.ExecuteAction can do far more.
-const REMOTE_ACTIONS = new Set(['chapterorbigstepforward', 'chapterorbigstepback', 'bigstepforward', 'bigstepback']);
 const SETUP_ADDONS = new Set([HELPER_ID, 'repository.sharekodi']);
 function setupAllowed(method, p) {
   switch (method) {
@@ -922,7 +920,6 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       case 'art':
         return kodiArt(msg.src);
       case 'rpc':
-        if (msg.method === 'Input.ExecuteAction' && REMOTE_ACTIONS.has(msg.params?.action)) return kodiRpc(msg.method, msg.params);
         if (!REMOTE_METHODS.has(msg.method) && !setupAllowed(msg.method, msg.params || {})) {
           throw new Error(t('err_not_allowed'));
         }
