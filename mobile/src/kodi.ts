@@ -132,18 +132,24 @@ async function openVideoNow(s: KodiSettings, file: string, queue: boolean, label
 
 async function openNow(s: KodiSettings, file: string, queue: boolean): Promise<void> {
   const isOtherPlugin = /^plugin:/i.test(file) && !/^plugin:\/\/plugin\.video\.sharekodi\//i.test(file);
-  const at = await queuePosition(s).catch(() => null);
-  try {
-    if (at != null) {
-      if (queue) {
-        await kodiRpc(s, 'Playlist.Add', { playlistid: 1, item: { file } });
-      } else {
-        await kodiRpc(s, 'Playlist.Insert', { playlistid: 1, position: at + 1, item: { file } });
-        await kodiRpc(s, 'Player.GoTo', { playerid: 1, to: at + 1 });
-        await kodiRpc(s, 'Playlist.Remove', { playlistid: 1, position: at }); // the one it replaced
-      }
-      return;
+  // A queue moving to its next item shows no player for a moment: look twice before clearing it.
+  let at = await queuePosition(s);
+  const left = at == null ? await kodiRpc(s, 'Playlist.GetItems', { playlistid: 1 }) : null;
+  if (left?.limits?.total) {
+    await new Promise(r => setTimeout(r, 1500));
+    at = await queuePosition(s);
+  }
+  if (at != null) {
+    if (queue) {
+      await kodiRpc(s, 'Playlist.Add', { playlistid: 1, item: { file } });
+    } else {
+      await kodiRpc(s, 'Playlist.Insert', { playlistid: 1, position: at + 1, item: { file } });
+      await kodiRpc(s, 'Player.GoTo', { playerid: 1, to: at + 1 });
+      await kodiRpc(s, 'Playlist.Remove', { playlistid: 1, position: at }); // the one it replaced
     }
+    return;
+  }
+  try {
     if (isOtherPlugin && !queue) {
       await kodiRpc(s, 'Player.Open', { item: { file } });
       return;

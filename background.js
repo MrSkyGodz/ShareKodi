@@ -79,17 +79,19 @@ async function addMedia(tabId, entry) {
 // cannot send, so a session rule adds it to this extension's own requests to that host.
 // One file at a time: the rule is shared, and the server isn't asked for many at once.
 const SIZE_RULE = 1;
+const KIND_RULE = 2;
+let kindQueue = Promise.resolve();
 let sizeQueue = Promise.resolve();
 function readFileSize(tabId, url, referer) {
   sizeQueue = sizeQueue.then(() => readFileSizeNow(tabId, url, referer)).catch(() => {});
 }
 // The session rule for the next read: this host, from the extension itself, with the Referer.
-async function setSizeReferer(target, referer) {
+async function setSizeReferer(target, referer, id = SIZE_RULE) {
   if (!/^https?:/i.test(referer || '')) return;
   await chrome.declarativeNetRequest.updateSessionRules({
-    removeRuleIds: [SIZE_RULE],
+    removeRuleIds: [id],
     addRules: [{
-      id: SIZE_RULE,
+      id,
       action: { type: 'modifyHeaders', requestHeaders: [{ header: 'Referer', operation: 'set', value: referer }] },
       condition: { requestDomains: [new URL(target).hostname], tabIds: [chrome.tabs.TAB_ID_NONE], resourceTypes: ['xmlhttprequest'] }
     }]
@@ -115,17 +117,20 @@ function realKind(url, referer, kind) {
   if (kind !== 'Dosya' || !/^https?:/i.test(url)) return Promise.resolve(kind);
   // The first bytes from the stream: a server without lengths is read too; 3 s at most.
   const readHead = async n => {
-    await setSizeReferer(url, referer);
+    await setSizeReferer(url, referer, KIND_RULE);
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 3000);
     try {
       return await streamHead(await fetch(url, { headers: { Range: `bytes=0-${n - 1}` }, signal: ctrl.signal, credentials: 'omit' }), n);
     } catch { return null; } finally { clearTimeout(timer); }
   };
-  const p = sizeQueue.then(async () => {
-    try { return (await playlistKindOf(readHead)) || kind; } finally { await clearSizeReferer(); }
+  // Its own rule: a play does not wait behind the page's size reads.
+  kindQueue = kindQueue.then(async () => {
+    try { return (await playlistKindOf(readHead)) || kind; }
+    finally { await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [KIND_RULE] }).catch(() => {}); }
   });
-  sizeQueue = p.catch(() => {});
+  const p = kindQueue;
+  kindQueue = p.catch(() => {});
   return p.catch(() => kind);
 }
 
@@ -569,14 +574,20 @@ async function openVideoNow(file, queue, label) {
   // Other add-ons' links (YouTube) are opened directly: adding them to a playlist makes
   // Kodi run the add-on just to list the item, which can hang it. Our helper is fine there.
   const otherPlugin = /^plugin:/i.test(file) && !/^plugin:\/\/plugin\.video\.sharekodi\//i.test(file);
-  const at = await queuePosition().catch(() => null);
+  // A queue moving to its next item shows no player for a moment: look twice before clearing it.
+  let at = await queuePosition();
+  const left = at == null ? await kodiRpc('Playlist.GetItems', { playlistid: 1 }) : null;
+  if (left?.limits?.total) {
+    await new Promise(r => setTimeout(r, 1500));
+    at = await queuePosition();
+  }
+  if (at != null) {
+    if (queue) return kodiRpc('Playlist.Add', { playlistid: 1, item: { file } });
+    await kodiRpc('Playlist.Insert', { playlistid: 1, position: at + 1, item: { file } });
+    await kodiRpc('Player.GoTo', { playerid: 1, to: at + 1 });
+    return kodiRpc('Playlist.Remove', { playlistid: 1, position: at }); // the one it replaced
+  }
   try {
-    if (at != null) {
-      if (queue) return await kodiRpc('Playlist.Add', { playlistid: 1, item: { file } });
-      await kodiRpc('Playlist.Insert', { playlistid: 1, position: at + 1, item: { file } });
-      await kodiRpc('Player.GoTo', { playerid: 1, to: at + 1 });
-      return await kodiRpc('Playlist.Remove', { playlistid: 1, position: at }); // the one it replaced
-    }
     if (otherPlugin && !queue) return await kodiRpc('Player.Open', { item: { file } });
     await kodiRpc('Playlist.Clear', { playlistid: 1 }); // what is left from an earlier queue has played
     await kodiRpc('Playlist.Add', { playlistid: 1, item: { file } });

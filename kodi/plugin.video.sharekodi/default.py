@@ -104,7 +104,10 @@ def main():
 
     common.log('play %s (isa=%s, local=%s, subtitles=%d)' % (kind, use_isa, local, len(subs)))
     player = xbmc.Player()
-    before = player.getPlayingFile() if player.isPlaying() else ''  # what this video replaces
+    try:  # what this video replaces; playback may end between the two calls
+        before = player.getPlayingFile() if player.isPlaying() else ''
+    except RuntimeError:
+        before = ''
     xbmcplugin.setResolvedUrl(handle, True, li)
     # Here, not in the app or the browser: a video from the queue starts when they are closed.
     if item.get('langPrefs'):
