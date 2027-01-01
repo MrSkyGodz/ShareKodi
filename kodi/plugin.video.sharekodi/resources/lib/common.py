@@ -74,7 +74,12 @@ def wait_item(item_id, timeout=8.0):
     while time.time() < until:
         if os.path.exists(path):
             with open(path, encoding='utf-8') as f:
-                return json.load(f)
+                item = json.load(f)
+            try:
+                os.utime(item_dir(item_id))  # MAX_AGE counts from the last play
+            except OSError:
+                pass
+            return item
         time.sleep(0.2)
     return None
 

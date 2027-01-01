@@ -108,11 +108,12 @@ def main():
         before = player.getPlayingFile() if player.isPlaying() else ''
     except RuntimeError:
         before = ''
+    watch = langprefs.StartWatch()
     xbmcplugin.setResolvedUrl(handle, True, li)
     # Here, not in the app or the browser: a video from the queue starts when they are closed.
     if item.get('langPrefs'):
         try:
-            langprefs.apply(item['langPrefs'], before)
+            langprefs.apply(item['langPrefs'], before, watch)
         except Exception as e:
             common.log('language preferences: %s' % e)
 

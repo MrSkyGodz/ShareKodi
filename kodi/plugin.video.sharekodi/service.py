@@ -8,14 +8,25 @@
 """
 import json
 import os
+import re
 import threading
 import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import unquote
 
 import xbmc
 import xbmcgui
 
 from resources.lib import common, live
+
+
+# Only the playlist is fetched over HTTP (subtitles are handed to Kodi as files).
+SERVED_RE = re.compile(r'/[A-Za-z0-9_-]{8,64}/index\.(m3u8|mpd)')
+
+
+def served(target):
+    # Decoded the way SimpleHTTPRequestHandler finds the file: cut the query, then unquote.
+    return bool(SERVED_RE.fullmatch(unquote(target.split('?', 1)[0].split('#', 1)[0])))
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -28,11 +39,11 @@ class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=common.STAGE_DIR, **kwargs)
 
-    def do_GET(self):
-        if self.path.rstrip('/').endswith('item.json') or self.path.endswith('/'):
-            self.send_error(404)  # only playlists and subtitles, no listings
-            return
-        super().do_GET()
+    def send_head(self):  # GET and HEAD both go through here
+        if not served(self.path):
+            self.send_error(404)  # never item.json (headers, cookies) or a listing
+            return None
+        return super().send_head()
 
     def log_message(self, *args):
         pass

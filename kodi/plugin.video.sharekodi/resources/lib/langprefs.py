@@ -35,13 +35,24 @@ def matches(stream, code):
     return any(n in name for n in lang['names'])
 
 
-def wait_streams(before, timeout=25.0):
+class StartWatch(xbmc.Player):
+    """Notes that a new playback began. Create it before resolving the item, or the start is
+    missed. The same video sent again has the same address, so that alone can't tell."""
+
+    started = False
+
+    def onAVStarted(self):
+        self.started = True
+
+
+def wait_streams(before, watch=None, timeout=25.0):
     """The new video's tracks, once Kodi has opened it: not those of the one it replaces."""
     monitor, player = xbmc.Monitor(), xbmc.Player()
     until = time.time() + timeout
     while time.time() < until and not monitor.waitForAbort(1):
         try:
-            if not player.isPlayingVideo() or (before and player.getPlayingFile() == before):
+            if not player.isPlayingVideo() or (
+                    before and not (watch and watch.started) and player.getPlayingFile() == before):
                 continue
             video = next((p for p in rpc('Player.GetActivePlayers') or [] if p.get('type') == 'video'), None)
             if not video:
@@ -56,12 +67,12 @@ def wait_streams(before, timeout=25.0):
     return None
 
 
-def apply(prefs, before=''):
+def apply(prefs, before='', watch=None):
     """prefs: {audioLang: '' | key, subLang: '' | 'off' | key, subOnlyIfForeign: bool}."""
     audio_lang, sub_lang = prefs.get('audioLang') or '', prefs.get('subLang') or ''
     if not audio_lang and not sub_lang:
         return
-    s = wait_streams(before)
+    s = wait_streams(before, watch)
     if not s:
         return
     audio = s.get('currentaudiostream')

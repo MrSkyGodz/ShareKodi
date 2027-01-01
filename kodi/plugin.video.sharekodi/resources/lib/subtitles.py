@@ -4,23 +4,71 @@ import html
 import os
 import re
 from concurrent.futures import ThreadPoolExecutor
-from urllib.parse import urljoin
-from urllib.request import Request, urlopen
+from urllib.parse import urljoin, urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from resources.lib import common
 
 MAX_SUBTITLES = 8
-MAX_SEGMENTS = 4000
+MAX_SEGMENTS = 4000        # one track: a long film needs a few thousand
+MAX_ITEM_SEGMENTS = 12000  # all tracks of one item together
+MAX_BYTES = 5 * 1024 * 1024  # one response, and all pieces of one track
 TIMEOUT = 15
 TS_RE = re.compile(r'(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{1,3})')
 KEEP_TAGS_RE = re.compile(r'<(?!/?[ibu]>)[^>]*>')
 SAFE_RE = re.compile(r'[^A-Za-z0-9_-]+')
 
 
+def host(url):
+    try:
+        return (urlsplit(url).hostname or '').lower()
+    except ValueError:
+        return ''
+
+
+def is_web(url):
+    return url.lower().startswith(('http://', 'https://'))
+
+
+def video_host(item):
+    """The host the item's Cookie belongs to, '' if that can't be told."""
+    if item.get('url'):
+        return host(item['url'])
+    # A playlist from the browser's memory has no address of its own. The extension keeps
+    # the Cookie only when every address in it is on the video's host.
+    try:
+        with open(os.path.join(common.item_dir(item['id']), item['playlistName']), encoding='utf-8') as f:
+            hosts = {host(u) for u in re.findall(r'https?://[^\s"\'<>]+', f.read())}
+    except (KeyError, OSError):
+        return ''
+    return hosts.pop() if len(hosts) == 1 else ''
+
+
+def headers_for(url, headers, cookie_host):
+    """The item's headers for this address: the Cookie goes to the video's host only."""
+    same = bool(cookie_host) and host(url) == cookie_host
+    return {k: v for k, v in (headers or {}).items() if same or k.lower() != 'cookie'}
+
+
+class Redirects(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not is_web(newurl):  # urllib would follow ftp: too
+            return None
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        # urllib copies every header to the new address, whatever its host.
+        if new and host(new.full_url) != host(req.full_url):
+            new.remove_header('Cookie')
+        return new
+
+
 def fetch_text(url, headers):
+    if not is_web(url):  # urllib would open file: as well
+        raise ValueError('not a web address')
     req = Request(url, headers={k: v for k, v in (headers or {}).items() if v})
-    with urlopen(req, timeout=TIMEOUT) as res:
-        data = res.read()
+    with build_opener(Redirects).open(req, timeout=TIMEOUT) as res:
+        data = res.read(MAX_BYTES + 1)
+    if len(data) > MAX_BYTES:
+        raise ValueError('response too large')
     for enc in ('utf-8-sig', 'cp1254', 'latin-1'):
         try:
             return data.decode(enc)
@@ -62,29 +110,38 @@ def playlist_segments(text, base):
     return [urljoin(base, l.strip()) for l in text.splitlines() if l.strip() and not l.startswith('#')]
 
 
-def download(sub, headers):
-    """Returns (text, extension) or (None, None)."""
+def download(sub, headers, cookie_host='', budget=MAX_SEGMENTS):
+    """Returns (text, extension, segments fetched); text and extension may be None."""
     url = sub.get('url', '')
     content = sub.get('content') or ''
     # The page already downloaded it (with the site's own login): use that text.
-    text = content if content else fetch_text(url, headers)
+    text = content if content else fetch_text(url, headers_for(url, headers, cookie_host))
     head = text.lstrip('\ufeff').lstrip()[:200]
     if head.startswith('[Script Info]'):
-        return text, 'ass'
+        return text, 'ass', 0
     if text.lstrip().startswith('#EXTM3U'):
         # Subtitle track of an HLS stream: a playlist of small WebVTT pieces.
-        segments = playlist_segments(text, url)[:MAX_SEGMENTS]
+        segments = playlist_segments(text, url)[:max(0, min(MAX_SEGMENTS, budget))]
+        got = [0]  # approximate across threads, which is enough to stop a runaway track
+
+        def piece(u):
+            if got[0] > MAX_BYTES:
+                return ''
+            part = _safe_fetch(u, headers_for(u, headers, cookie_host))
+            got[0] += len(part)
+            return part
+
         with ThreadPoolExecutor(max_workers=8) as pool:
-            parts = list(pool.map(lambda u: _safe_fetch(u, headers), segments))
-        return vtt_to_srt('\n\n'.join(p for p in parts if p)), 'srt'
+            parts = list(pool.map(piece, segments))
+        return vtt_to_srt('\n\n'.join(p for p in parts if p)), 'srt', len(segments)
     path = url.split('?')[0].lower()
     if path.endswith(('.ass', '.ssa')):
-        return text, path.rsplit('.', 1)[1]
+        return text, path.rsplit('.', 1)[1], 0
     if path.endswith('.srt') or re.search(r'\d\d:\d\d:\d\d,\d{3} -->', text[:2000]):
-        return text, 'srt'
+        return text, 'srt', 0
     if 'WEBVTT' in text[:100] or '-->' in text[:5000]:
-        return vtt_to_srt(text), 'srt'
-    return None, None  # TTML / unknown: Kodi can't show it
+        return vtt_to_srt(text), 'srt', 0
+    return None, None, 0  # TTML / unknown: Kodi can't show it
 
 
 def _safe_fetch(url, headers):
@@ -126,12 +183,15 @@ def prepare(item, skip_urls=()):
     skip_urls: tracks the player already gets from the stream itself."""
     folder = common.item_dir(item['id'])
     headers = item.get('headers') or {}
+    cookie_host = video_host(item)
+    budget = MAX_ITEM_SEGMENTS
     paths = []
     for n, sub in enumerate((item.get('subtitles') or [])[:MAX_SUBTITLES]):
         if sub.get('url') and sub.get('url') in skip_urls:
             continue
         try:
-            text, ext = download(sub, headers)
+            text, ext, used = download(sub, headers, cookie_host, budget)
+            budget -= used
         except Exception as e:
             common.log('subtitle failed %s: %s' % (sub.get('url'), e))
             continue
