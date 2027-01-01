@@ -42,7 +42,7 @@ jobs:
           jarsigner -verify ../dist/ShareKodi-GooglePlay.aab | tail -1
           rm "$RUNNER_TEMP/release.jks"
       - uses: actions/upload-artifact@v4
-        with: { name: android, path: 'dist/ShareKodi*' }
+        with: { name: android, path: "dist/ShareKodi.apk\ndist/ShareKodi-GooglePlay.aab" }
 
   ios:
     runs-on: macos-15
@@ -57,7 +57,9 @@ jobs:
       - run: |
           xcodebuild -workspace ios/ShareKodi.xcworkspace -scheme ShareKodi -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -30
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > xcodebuild.log 2>&1 \
+            || { grep -n -B3 -A25 -E "error:|\*\* BUILD FAILED|Command PhaseScriptExecution failed" xcodebuild.log | tail -300; exit 1; }
+          test -f build/Build/Products/Release-iphoneos/ShareKodi.app/ShareKodi # the app binary, not an empty folder
           mkdir -p Payload ../dist
           cp -R build/Build/Products/Release-iphoneos/ShareKodi.app Payload/
           zip -qr ../dist/ShareKodi-unsigned.ipa Payload
