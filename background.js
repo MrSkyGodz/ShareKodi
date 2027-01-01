@@ -113,8 +113,17 @@ const clearSizeReferer = () => chrome.declarativeNetRequest.updateSessionRules({
 // A "file" that is in fact a playlist (see playlistKindOf) goes to Kodi as one.
 function realKind(url, referer, kind) {
   if (kind !== 'Dosya' || !/^https?:/i.test(url)) return Promise.resolve(kind);
+  // The first bytes from the stream: a server without lengths is read too; 3 s at most.
+  const readHead = async n => {
+    await setSizeReferer(url, referer);
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 3000);
+    try {
+      return await streamHead(await fetch(url, { headers: { Range: `bytes=0-${n - 1}` }, signal: ctrl.signal, credentials: 'omit' }), n);
+    } catch { return null; } finally { clearTimeout(timer); }
+  };
   const p = sizeQueue.then(async () => {
-    try { return (await playlistKindOf(rangeReader(url, referer))) || kind; } finally { await clearSizeReferer(); }
+    try { return (await playlistKindOf(readHead)) || kind; } finally { await clearSizeReferer(); }
   });
   sizeQueue = p.catch(() => {});
   return p.catch(() => kind);

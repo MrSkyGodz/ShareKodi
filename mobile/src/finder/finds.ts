@@ -2,7 +2,8 @@
 // The page can post anything to the app, so every message is checked here the way the
 // extension's bridge.js checks it: only http(s) addresses, blob: only with its playlist text.
 
-import { playlistKindOf, sizeReadable, videoSize } from './videosize';
+import { fetch as streamFetch } from 'expo/fetch';
+import { playlistKindOf, sizeReadable, streamHead, videoSize } from './videosize';
 
 export const SUBTITLE = 'Altyazı';
 const MAX_CONTENT = 1536 * 1024;
@@ -153,9 +154,25 @@ export async function readFileNote(f: Found): Promise<string> {
 }
 
 // A find's kind as Kodi must be told it: a "file" that is in fact a playlist is one.
+// Its first bytes are read from the stream (expo/fetch: React Native's own fetch can't
+// stream), so a server without lengths is read too; the send waits 3 s at most.
 export async function realKind(f: Found): Promise<Kind> {
   if (f.kind !== 'Dosya' || !/^https?:/i.test(f.url)) return f.kind;
-  return ((await playlistKindOf(rangeReader(f))) as Kind) || f.kind;
+  const readHead = async (n: number) => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 3000);
+    try {
+      const headers: Record<string, string> = { Range: `bytes=0-${n - 1}` };
+      if (f.referer) headers.Referer = f.referer;
+      if (f.ua) headers['User-Agent'] = f.ua;
+      return await streamHead(await streamFetch(f.url, { headers, signal: ctrl.signal }), n);
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  return ((await playlistKindOf(readHead)) as Kind) || f.kind;
 }
 
 // hook.js notes a playlist's resolution as "res=1920x1080": shown whole, as in the extension's
