@@ -79,6 +79,10 @@ class KodiCardService : Service() {
       override fun onStop() = command("Player.Stop", JSONObject())
       override fun onRewind() = command("Player.Seek", JSONObject().put("value", JSONObject().put("seconds", -30)))
       override fun onFastForward() = command("Player.Seek", JSONObject().put("value", JSONObject().put("seconds", 30)))
+      // Android 13+ builds the card from the session: -30 / +30 are custom actions there.
+      override fun onCustomAction(action: String, extras: android.os.Bundle?) {
+        if (action == "back") onRewind() else if (action == "fwd") onFastForward()
+      }
       override fun onSeekTo(pos: Long) {
         val s = (pos / 1000).coerceAtLeast(0)
         val time = JSONObject().put("hours", s / 3600).put("minutes", s % 3600 / 60).put("seconds", s % 60).put("milliseconds", 0)
@@ -154,6 +158,8 @@ class KodiCardService : Service() {
       session.setPlaybackState(PlaybackState.Builder()
         .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or
           PlaybackState.ACTION_SEEK_TO or PlaybackState.ACTION_REWIND or PlaybackState.ACTION_FAST_FORWARD or PlaybackState.ACTION_STOP)
+        .addCustomAction(PlaybackState.CustomAction.Builder("back", labels["back"] ?: "-30", android.R.drawable.ic_media_rew).build())
+        .addCustomAction(PlaybackState.CustomAction.Builder("fwd", labels["fwd"] ?: "+30", android.R.drawable.ic_media_ff).build())
         .setState(if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
           millis(props.optJSONObject("time")), if (playing) 1f else 0f, SystemClock.elapsedRealtime())
         .build())
