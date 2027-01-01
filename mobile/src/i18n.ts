@@ -231,6 +231,7 @@ export const tr = {
   field_host: 'Kodi adresi',
   field_port: 'Port',
   field_user: 'Kullanıcı adı',
+  advanced: 'Gelişmiş (port {port}, kullanıcı {user})',
   field_pass: 'Şifre',
   https_help: 'HTTPS (yalnızca Kodi ya da önündeki sunucu HTTPS kullanıyorsa; telefonun tanıdığı bir sertifika gerekir)',
   test_connection: 'Bağlantıyı test et',
@@ -238,7 +239,7 @@ export const tr = {
   host_required: 'Kodi adresini yazın.',
   file_size: 'Bulunan videoların çözünürlüğünü göster',
   file_size_help:
-    'Listede videoların yanında 1920x1080 gibi boyutu yazar (MP4, WebM, MKV, AVI, FLV, TS dosyaları ve HLS listeleri). Bunun için her dosyanın başından küçük bir parça okunur; video indirilmez.',
+    "Listede videoların yanında 1920x1080 gibi boyutu yazar. Her dosyanın başından küçük bir parça okunur.",
   lang_title: 'Ses ve altyazı dili',
   lang_help: "Bir video Kodi'de açılınca bu dildeki ses ve altyazı seçilir; video o dili içermiyorsa değiştirilmez.",
   audio_lang: 'Ses dili',
@@ -246,8 +247,6 @@ export const tr = {
   keep: 'Değiştirme',
   keep_kodi: 'Değiştirme (Kodi seçsin)',
   sub_foreign: 'Ses zaten altyazı dilindeyse altyazıyı kapat',
-  settings_footer:
-    'Kodi\'de: Ayarlar → Hizmetler → Kontrol → şifre belirleyin (kullanıcı adı: kodi) ve "HTTP üzerinden uzaktan kontrole izin ver". Tarama sırasında şifre gönderilmez. "Başka sistemlerdeki uygulamaların uzaktan kontrolüne izin ver" gerekmez: açıkken ağdaki her cihaz Kodi\'yi şifresiz kontrol edebilir.',
   // helper setup
   wiz_unknown_title: 'Bilinmeyen kaynaklara izin ver',
   wiz_unknown_body: "Bu ayar kapalıyken Kodi zip'ten kurulum yapmaz. Televizyonda çıkan uyarıda Evet'i seç.",
@@ -282,7 +281,7 @@ export const tr = {
   helper_setup: 'Kur',
   helper_help: 'Bellekteki listeleri, altyazıları ve tarayıcı bilgisi isteyen siteleri oynatır. Bir kez kurulunca kendini günceller.',
   wiz_intro:
-    'Kodi uzaktan eklenti kurdurmuyor. Düğmeler doğru ekranı televizyonda açar; seçimi aşağıdaki kumandayla yaparsın. Biten adımlar kendiliğinden işaretlenir.',
+    "Yaklaşık 2 dakika sürer. Her düğme doğru ekranı televizyonda açar; seçimi aşağıdaki kumandayla yaparsın. Biten adımlar kendiliğinden işaretlenir.",
   helper_off_in_kodi: "Yardımcı kurulu ama Kodi'de kapalı.",
   // track and language names
   channels: '{n} kanal',
@@ -508,6 +507,7 @@ export const en: Record<Key, string> = {
   field_host: 'Kodi address',
   field_port: 'Port',
   field_user: 'Username',
+  advanced: 'Advanced (port {port}, user {user})',
   field_pass: 'Password',
   https_help: 'HTTPS (only if Kodi or a server in front of it uses HTTPS; needs a certificate the phone trusts)',
   test_connection: 'Test connection',
@@ -515,7 +515,7 @@ export const en: Record<Key, string> = {
   host_required: "Enter Kodi's address.",
   file_size: 'Show the resolution of found videos',
   file_size_help:
-    'Shows a size such as 1920x1080 next to videos in the list (MP4, WebM, MKV, AVI, FLV, TS files and HLS playlists), read from a small piece at the start of each file; the video itself is not downloaded.',
+    "Shows a size such as 1920x1080 next to videos in the list, read from a small piece at the start of each file.",
   lang_title: 'Audio and subtitle language',
   lang_help: 'When a video opens on Kodi, audio and subtitles in this language are picked; nothing changes if the video lacks it.',
   audio_lang: 'Audio language',
@@ -523,8 +523,6 @@ export const en: Record<Key, string> = {
   keep: "Don't change",
   keep_kodi: "Don't change (Kodi decides)",
   sub_foreign: 'Turn subtitles off when the audio is already in that language',
-  settings_footer:
-    'In Kodi: Settings → Services → Control → set a password (username: kodi) and "Allow remote control via HTTP". The password is not sent while searching. "Allow remote control from applications on other systems" is not needed: while it is on, any device on the network can control Kodi without the password.',
   wiz_unknown_title: 'Allow unknown sources',
   wiz_unknown_body: "Kodi won't install from a zip while this is off. Choose Yes in the warning on the TV.",
   wiz_source_title: 'Add the ShareKodi source',
@@ -558,7 +556,7 @@ export const en: Record<Key, string> = {
   helper_setup: 'Set up',
   helper_help: 'Plays playlists that exist only in memory, subtitles, and sites that ask for browser details. Once installed, it updates itself.',
   wiz_intro:
-    "Kodi won't install add-ons remotely. The buttons open the right screen on the TV; you choose there with the remote below. Finished steps tick themselves off.",
+    "Takes about 2 minutes. Each button opens the right screen on the TV; you choose there with the remote below. Finished steps tick themselves off.",
   helper_off_in_kodi: 'The helper is installed but disabled in Kodi.',
   channels: '{n} ch',
   track_n: 'Track {n}',

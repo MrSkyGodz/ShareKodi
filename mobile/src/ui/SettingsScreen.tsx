@@ -44,6 +44,8 @@ export function SettingsScreen({
   const [step, setStep] = useState('');
   const [offHost, setOffHost] = useState<string | null>(null); // a found Kodi with remote control off
   const [busy, setBusy] = useState(false);
+  // port, username and HTTPS: rarely changed, so folded away unless one already differs
+  const [advanced, setAdvanced] = useState(() => (s.port !== 8080 && !!s.host) || (!!s.user && s.user !== 'kodi') || !!s.https);
   const stop = useRef(false);
   const [langMenu, setLangMenu] = useState<'audio' | 'sub' | null>(null);
   const passRef = useRef<React.ComponentRef<typeof TextInput>>(null);
@@ -170,6 +172,16 @@ export function SettingsScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const addButton = (
+    <Button
+      title={t('kodi_add')}
+      onPress={() => {
+        setForm({ id: '', name: '', host: '', port: '8080', user: 'kodi', pass: '' });
+        setNote({ kind: 'idle', text: t('kodi_add_note') });
+      }}
+    />
+  );
+
   const field = (key: TextField, label: string, extra: object = {}) => (
     <View style={{ gap: 6 }}>
       <Label>{label}</Label>
@@ -245,7 +257,7 @@ export function SettingsScreen({
         )}
       </Card>
 
-      {kodis.length ? (
+      {kodis.length > 1 ? (
         <Card gap={8}>
           <Text style={styles.cardTitle}>{t('saved_title')}</Text>
           {kodis.map(k => {
@@ -275,21 +287,15 @@ export function SettingsScreen({
               </View>
             );
           })}
-          <Button
-            title={t('kodi_add')}
-            onPress={() => {
-              setForm({ id: '', name: '', host: '', port: '8080', user: 'kodi', pass: '' });
-              setNote({ kind: 'idle', text: t('kodi_add_note') });
-            }}
-          />
+          {addButton}
         </Card>
+      ) : kodis.length ? (
+        addButton
       ) : null}
 
       <Card>
         {field('name', t('field_name'), { placeholder: t('field_name_ph'), autoCapitalize: 'sentences' })}
         {field('host', t('field_host'), { placeholder: '192.168.1.50', keyboardType: 'url' })}
-        {field('port', t('field_port'), { placeholder: '8080', keyboardType: 'number-pad' })}
-        {field('user', t('field_user'), { placeholder: 'kodi' })}
         <View style={{ gap: 6 }}>
           <Label>{t('field_pass')}</Label>
           <TextInput
@@ -303,20 +309,36 @@ export function SettingsScreen({
             accessibilityLabel={t('field_pass')}
           />
         </View>
-        <View style={styles.switchRow}>
-          <Text style={[ui.help, { flex: 1 }]}>
-            {t('https_help')}
-          </Text>
-          <Switch
-            value={!!form.https}
-            onValueChange={v => {
-              tick();
-              setForm({ ...form, https: v });
-            }}
-            trackColor={{ true: c.led, false: c.edge }}
-            accessibilityLabel="HTTPS"
-          />
-        </View>
+        <Pressable
+          onPress={() => {
+            tick();
+            setAdvanced(!advanced);
+          }}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: advanced }}
+          style={styles.switchRow}
+        >
+          <Text style={[ui.help, { flex: 1 }]}>{t('advanced', { port: form.port || '8080', user: form.user || 'kodi' })}</Text>
+          <Ionicons name={advanced ? 'chevron-up' : 'chevron-down'} size={18} color={c.muted} />
+        </Pressable>
+        {advanced ? (
+          <>
+            {field('port', t('field_port'), { placeholder: '8080', keyboardType: 'number-pad' })}
+            {field('user', t('field_user'), { placeholder: 'kodi' })}
+            <View style={styles.switchRow}>
+              <Text style={[ui.help, { flex: 1 }]}>{t('https_help')}</Text>
+              <Switch
+                value={!!form.https}
+                onValueChange={v => {
+                  tick();
+                  setForm({ ...form, https: v });
+                }}
+                trackColor={{ true: c.led, false: c.edge }}
+                accessibilityLabel="HTTPS"
+              />
+            </View>
+          </>
+        ) : null}
         <View style={ui.row}>
           <Button title={t('test_connection')} onPress={() => test()} />
           <Button
@@ -394,9 +416,6 @@ export function SettingsScreen({
         />
       ) : null}
 
-      <Text style={[ui.help, { paddingHorizontal: 4 }]}>
-        {t('settings_footer')}
-      </Text>
     </ScrollView>
   );
 }
