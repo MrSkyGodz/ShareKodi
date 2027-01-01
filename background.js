@@ -574,13 +574,8 @@ async function openVideoNow(file, queue, label) {
   // Other add-ons' links (YouTube) are opened directly: adding them to a playlist makes
   // Kodi run the add-on just to list the item, which can hang it. Our helper is fine there.
   const otherPlugin = /^plugin:/i.test(file) && !/^plugin:\/\/plugin\.video\.sharekodi\//i.test(file);
-  // A queue moving to its next item shows no player for a moment: look twice before clearing it.
-  let at = await queuePosition();
-  const left = at == null ? await kodiRpc('Playlist.GetItems', { playlistid: 1 }) : null;
-  if (left?.limits?.total) {
-    await new Promise(r => setTimeout(r, 1500));
-    at = await queuePosition();
-  }
+  // A failed read is not "idle": taking it for one would clear the queue.
+  const at = await queuePosition();
   if (at != null) {
     if (queue) return kodiRpc('Playlist.Add', { playlistid: 1, item: { file } });
     await kodiRpc('Playlist.Insert', { playlistid: 1, position: at + 1, item: { file } });
