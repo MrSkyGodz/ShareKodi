@@ -3,7 +3,7 @@ import * as Clipboard from 'expo-clipboard';
 import { useEffect, useState } from 'react';
 import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { KodiSettings, KodiStatus, authHeaders, clearUpNext, playQueued, remote, removeQueued, seekTo, sendSubtitleFile, setAudio, setSubtitle } from '../kodi';
-import { chapterStep, chosenSpeed, currentSpeed, keepSpeed, playingLink, setPlaybackSpeed } from '../playerActions';
+import { chosenSpeed, currentSpeed, keepSpeed, playingLink, setPlaybackSpeed } from '../playerActions';
 import type { SavedKodi } from '../lists';
 import { chosenSleep } from '../sleep';
 import { c } from '../theme';
@@ -165,18 +165,12 @@ export function PlayingTab({ s, status, run, goSend, onError }: Props) {
       </View>
 
       <View style={styles.transport}>
-        <Key icon="stop" label={t('stop')} size={48} onPress={() => run(remote.stop)} />
-        <Key icon="play-back" label={t('back30')} size={56} onPress={() => run(remote.back30)} onLongPress={() => run(k => chapterStep(k, 'previous'))} hint={t('back30_hint')} />
+        <Key icon="play-skip-back" label={t('prev_item')} size={48} onPress={() => run(remote.previousItem)} />
+        <Key icon="play-back" label={t('back30')} size={56} onPress={() => run(remote.back30)} />
         <Key icon={p.paused ? 'play' : 'pause'} label={t(p.paused ? 'play' : 'pause')} size={76} primary onPress={() => run(remote.playPause)} />
-        <Key icon="play-forward" label={t('fwd30')} size={56} onPress={() => run(remote.fwd30)} onLongPress={() => run(k => chapterStep(k, 'next'))} hint={t('fwd30_hint')} />
-        <Key icon="information-circle-outline" label={t('info')} size={48} onPress={() => run(remote.info)} />
+        <Key icon="play-forward" label={t('fwd30')} size={56} onPress={() => run(remote.fwd30)} />
+        <Key icon="play-skip-forward" label={t('next_item')} size={48} disabled={!queued} onPress={() => run(remote.nextItem)} />
       </View>
-
-      {queued ? null : (
-        <Text style={styles.hint} maxFontSizeMultiplier={1.3}>
-          {t('chapter_hint')}
-        </Text>
-      )}
 
       <View style={styles.tracks}>
         <TrackButton
@@ -254,6 +248,18 @@ export function PlayingTab({ s, status, run, goSend, onError }: Props) {
           />
         </View>
         <Text style={[styles.time, { width: 30, textAlign: 'right' }]} maxFontSizeMultiplier={1.2} numberOfLines={1}>{Math.round(status?.volume ?? 0)}</Text>
+        <Pressable
+          onPress={() => {
+            tick();
+            run(remote.stop);
+          }}
+          accessibilityRole="button"
+          accessibilityLabel={t('stop')}
+          style={({ pressed }) => [styles.stop, pressed && { backgroundColor: c.keyHi }]}
+        >
+          <Ionicons name="stop" size={16} color={c.ink} />
+          <Text style={styles.stopText} maxFontSizeMultiplier={1.3}>{t('stop')}</Text>
+        </Pressable>
       </View>
 
       {status?.next.length ? (
@@ -329,11 +335,12 @@ const styles = StyleSheet.create({
   title: { color: c.ink, fontSize: 22, fontWeight: '700', letterSpacing: -0.3 },
   sub: { color: c.muted, fontSize: 14 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  hint: { color: c.muted, fontSize: 12, textAlign: 'center', marginTop: -10 },
   times: { flexDirection: 'row', justifyContent: 'space-between', marginTop: -4, paddingHorizontal: 16 },
   time: { color: c.muted, fontSize: 13, fontVariant: ['tabular-nums'] },
   transport: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },
   volume: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  stop: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: c.key, borderRadius: 12, paddingHorizontal: 12, minHeight: 44 },
+  stopText: { color: c.ink, fontSize: 15, fontWeight: '600' },
   mute: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   nextHead: { flexDirection: 'row', alignItems: 'center' },
   nextRow: { flexDirection: 'row', alignItems: 'center' },

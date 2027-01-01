@@ -281,6 +281,17 @@ const KodiCore = (() => {
     return !sync;
   }
 
+  // Like a music player: a few seconds in, back to the start; at the start, the previous item.
+  async function previousItem(env, playerid) {
+    const p = await env.rpc('Player.GetProperties', { playerid, properties: ['time', 'position'] });
+    const t = p.time || {};
+    if ((t.hours || 0) * 3600 + (t.minutes || 0) * 60 + (t.seconds || 0) > 3 || !(p.position > 0)) {
+      return env.rpc('Player.Seek', { playerid, value: { time: { hours: 0, minutes: 0, seconds: 0, milliseconds: 0 } } });
+    }
+    return env.rpc('Player.GoTo', { playerid, to: 'previous' });
+  }
+  const nextItem = (env, playerid) => env.rpc('Player.GoTo', { playerid, to: 'next' });
+
   // Whether the video clock moves at about the chosen rate; a paused video counts as yes.
   async function tempoTook(env, playerid, value) {
     const at = async () => {
@@ -300,6 +311,6 @@ const KodiCore = (() => {
   return {
     HELPER_ID, youtubeId, queuePosition, openVideo, upNext, playQueued, removeQueued, clearUpNext,
     helperStatus, versionAtLeast, helperAppliesPrefs, sameHostOnly, splitForRpc, sendParts, stagePayload, stage, setSleep, SLEEP_HELPER, setSpeed,
-    sendSubtitleFile, SUBTITLE_HELPER
+    sendSubtitleFile, SUBTITLE_HELPER, previousItem, nextItem
   };
 })();

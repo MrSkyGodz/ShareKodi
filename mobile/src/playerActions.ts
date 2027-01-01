@@ -30,10 +30,6 @@ export async function setPlaybackSpeed(s: KodiSettings, value: number): Promise<
   });
 }
 
-// Next / previous chapter; Kodi takes a big step where the video has no chapters.
-export const chapterStep = (s: KodiSettings, dir: 'next' | 'previous') =>
-  kodiRpc(s, 'Input.ExecuteAction', { action: dir === 'next' ? 'chapterorbigstepforward' : 'chapterorbigstepback' });
-
 export async function playingLink(s: KodiSettings): Promise<string> {
   const playerid = await videoPlayer(s);
   const r = await kodiRpc(s, 'Player.GetItem', { playerid, properties: ['file'] });

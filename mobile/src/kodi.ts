@@ -164,10 +164,14 @@ async function activePlayer(s: KodiSettings): Promise<number | null> {
   return p ? p.playerid : null;
 }
 
-async function withPlayer(s: KodiSettings, method: string, extra: object = {}) {
+async function needPlayer(s: KodiSettings) {
   const id = await activePlayer(s);
   if (id == null) throw new KodiError(t('err_nothing_playing'));
-  await kodiRpc(s, method, { playerid: id, ...extra });
+  return id;
+}
+
+async function withPlayer(s: KodiSettings, method: string, extra: object = {}) {
+  await kodiRpc(s, method, { playerid: await needPlayer(s), ...extra });
 }
 
 // Text for the box Kodi has open (search, a keyboard dialog).
@@ -192,6 +196,8 @@ export const remote = {
   playPause: (s: KodiSettings) => withPlayer(s, 'Player.PlayPause'),
   stop: (s: KodiSettings) => withPlayer(s, 'Player.Stop'),
   back30: (s: KodiSettings) => withPlayer(s, 'Player.Seek', { value: { seconds: -30 } }),
+  previousItem: async (s: KodiSettings) => core.previousItem(kodiEnv(s), await needPlayer(s)),
+  nextItem: async (s: KodiSettings) => core.nextItem(kodiEnv(s), await needPlayer(s)),
   fwd30: (s: KodiSettings) => withPlayer(s, 'Player.Seek', { value: { seconds: 30 } }),
   volUp: (s: KodiSettings) => kodiRpc(s, 'Application.SetVolume', { volume: 'increment' }),
   volDown: (s: KodiSettings) => kodiRpc(s, 'Application.SetVolume', { volume: 'decrement' }),
