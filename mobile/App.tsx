@@ -39,6 +39,7 @@ export default function App() {
   const [switching, setSwitching] = useState(false);
   const [tab, setTab] = useState<Tab>('playing');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [setupClosed, setSetupClosed] = useState(false); // first-run settings closed without a Kodi
   const [status, setStatus] = useState<KodiStatus | null>(null);
   const [online, setOnline] = useState<boolean | null>(null);
   const [link, setLink] = useState('');
@@ -56,7 +57,7 @@ export default function App() {
   const fails = useRef(0);
 
   // First run (no Kodi yet) opens the settings, which start looking for Kodi on the network.
-  const showSettings = settingsOpen || (loaded && !settings.host);
+  const showSettings = settingsOpen || (loaded && !settings.host && !setupClosed);
 
   // ---- Kodi status, polled while the main screen is up ----
   const refresh = useCallback(async () => {
@@ -213,11 +214,18 @@ export default function App() {
             {showSettings ? (
               <>
                 <Text style={styles.headTitle}>{t('settings')}</Text>
-                {settings.host ? (
-                  <Pressable onPress={() => setSettingsOpen(false)} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('settings_close')} style={styles.iconBtn}>
-                    <Ionicons name="close" size={26} color={c.ink} />
-                  </Pressable>
-                ) : null}
+                <Pressable
+                  onPress={() => {
+                    setSettingsOpen(false);
+                    setSetupClosed(true);
+                  }}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('settings_close')}
+                  style={styles.iconBtn}
+                >
+                  <Ionicons name="close" size={26} color={c.ink} />
+                </Pressable>
               </>
             ) : (
               <>
@@ -252,6 +260,8 @@ export default function App() {
                 onPrefs={save}
                 onSave={saveConnection}
               />
+            ) : !settings.host && (tab === 'playing' || tab === 'remote') ? (
+              <Offline noKodi message={t('no_kodi_text')} onRetry={refresh} onSettings={() => setSettingsOpen(true)} />
             ) : online === false && (tab === 'playing' || tab === 'remote') ? (
               <Offline message={failure} onRetry={refresh} onSettings={() => setSettingsOpen(true)} />
             ) : tab === 'playing' ? (
