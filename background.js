@@ -546,7 +546,25 @@ async function rememberLabel(file, label) {
 // queue: added after what is queued, started at once when nothing plays from the queue.
 // Otherwise played now: while the queue plays it takes the current item's place and the
 // rest of the queue still follows; with no queue playing it starts a new one.
-async function openVideo(file, queue = false, label = '') {
+// One at a time: a second video queued before the first has started would find Kodi idle
+// and start a new queue, losing the first.
+let opening = Promise.resolve();
+function openVideo(file, queue = false, label = '') {
+  const p = opening.then(() => openVideoNow(file, queue, label));
+  opening = p.catch(() => {});
+  return p;
+}
+
+// Player.Open returns before the player runs: the next video waits until the queue plays
+// (10 s at most: a video that fails to open doesn't hold the next one for long).
+async function untilQueuePlays() {
+  for (let i = 0; i < 40; i++) {
+    if ((await queuePosition().catch(() => null)) != null) return;
+    await new Promise(r => setTimeout(r, 250));
+  }
+}
+
+async function openVideoNow(file, queue, label) {
   await rememberLabel(file, label).catch(() => {});
   // Other add-ons' links (YouTube) are opened directly: adding them to a playlist makes
   // Kodi run the add-on just to list the item, which can hang it. Our helper is fine there.
@@ -562,7 +580,9 @@ async function openVideo(file, queue = false, label = '') {
     if (otherPlugin && !queue) return await kodiRpc('Player.Open', { item: { file } });
     await kodiRpc('Playlist.Clear', { playlistid: 1 }); // what is left from an earlier queue has played
     await kodiRpc('Playlist.Add', { playlistid: 1, item: { file } });
-    return await kodiRpc('Player.Open', { item: { playlistid: 1, position: 0 } });
+    const opened = await kodiRpc('Player.Open', { item: { playlistid: 1, position: 0 } });
+    await untilQueuePlays();
+    return opened;
   } catch (e) {
     if (queue) throw e;
     return kodiRpc('Player.Open', { item: { file } });
@@ -613,9 +633,15 @@ async function playViaHelper(tg) {
     playlist: tg.content || '',
     title: tg.title || ''
   };
+  const version = (await helperStatus()).version;
+  // From 1.4.0 the helper applies them when the video starts, also later from the queue.
+  if (versionAtLeast(version, '1.4.0')) {
+    const p = await chrome.storage.sync.get({ audioLang: '', subLang: '', subOnlyIfForeign: true });
+    if (p.audioLang || p.subLang) data.langPrefs = p;
+    tg.prefsByHelper = true;
+  }
   if (utf8Length(JSON.stringify(data)) > STAGE_LIMIT) {
     // Kodi's JSON-RPC takes at most 64 KB per request: send big items in parts.
-    const version = (await helperStatus()).version;
     if (versionAtLeast(version, '1.0.2')) {
       // the whole item, packed: playlist and subtitle texts together
       const parts = splitForRpc(JSON.stringify(data));
@@ -651,7 +677,7 @@ async function playOnKodi(tg, helper) {
     if (!/^https?:/i.test(tg.file)) throw new Error(t('need_helper'));
     result = await openVideo(await kodiFile(tg), tg.queue, tg.queueLabel);
   }
-  applyLanguagePrefs().catch(() => { /* best effort */ });
+  if (!tg.prefsByHelper && !tg.queue) applyLanguagePrefs().catch(() => { /* best effort */ });
   return result;
 }
 

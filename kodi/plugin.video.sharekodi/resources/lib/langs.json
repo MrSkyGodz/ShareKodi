@@ -1,0 +1,139 @@
+{
+ "tr": {
+  "codes": [
+   "tr",
+   "tur"
+  ],
+  "names": [
+   "türkçe",
+   "turkish",
+   "turkce"
+  ]
+ },
+ "en": {
+  "codes": [
+   "en",
+   "eng"
+  ],
+  "names": [
+   "english",
+   "ingilizce"
+  ]
+ },
+ "de": {
+  "codes": [
+   "de",
+   "ger",
+   "deu"
+  ],
+  "names": [
+   "deutsch",
+   "german",
+   "almanca"
+  ]
+ },
+ "fr": {
+  "codes": [
+   "fr",
+   "fre",
+   "fra"
+  ],
+  "names": [
+   "français",
+   "francais",
+   "french",
+   "fransızca"
+  ]
+ },
+ "es": {
+  "codes": [
+   "es",
+   "spa"
+  ],
+  "names": [
+   "español",
+   "espanol",
+   "spanish",
+   "ispanyolca"
+  ]
+ },
+ "it": {
+  "codes": [
+   "it",
+   "ita"
+  ],
+  "names": [
+   "italiano",
+   "italian",
+   "italyanca"
+  ]
+ },
+ "ru": {
+  "codes": [
+   "ru",
+   "rus"
+  ],
+  "names": [
+   "русский",
+   "russian",
+   "rusça"
+  ]
+ },
+ "ar": {
+  "codes": [
+   "ar",
+   "ara"
+  ],
+  "names": [
+   "العربية",
+   "arabic",
+   "arapça"
+  ]
+ },
+ "ja": {
+  "codes": [
+   "ja",
+   "jpn"
+  ],
+  "names": [
+   "日本語",
+   "japanese",
+   "japonca"
+  ]
+ },
+ "ko": {
+  "codes": [
+   "ko",
+   "kor"
+  ],
+  "names": [
+   "한국어",
+   "korean",
+   "korece"
+  ]
+ },
+ "pt": {
+  "codes": [
+   "pt",
+   "por"
+  ],
+  "names": [
+   "português",
+   "portugues",
+   "portuguese",
+   "portekizce"
+  ]
+ },
+ "nl": {
+  "codes": [
+   "nl",
+   "dut",
+   "nld"
+  ],
+  "names": [
+   "nederlands",
+   "dutch",
+   "felemenkçe"
+  ]
+ }
+}

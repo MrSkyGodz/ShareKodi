@@ -110,10 +110,21 @@ async function queuePosition(s: KodiSettings): Promise<number | null> {
 // queue: added after what is queued, started at once when nothing plays from the queue.
 // Otherwise played now: while the queue plays it takes the current item's place and the
 // rest of the queue still follows; with no queue playing it starts a new one.
-export async function openVideo(s: KodiSettings, file: string, queue = false, label = ''): Promise<void> {
+// One at a time: a second video queued before the first has started would find Kodi idle
+// and start a new queue, losing the first.
+let opening: Promise<unknown> = Promise.resolve();
+
+// prefsByHelper: the helper applies the language preferences itself (see play.ts).
+export function openVideo(s: KodiSettings, file: string, queue = false, label = '', prefsByHelper = false): Promise<void> {
+  const p = opening.then(() => openVideoNow(s, file, queue, label, prefsByHelper));
+  opening = p.catch(() => {});
+  return p;
+}
+
+async function openVideoNow(s: KodiSettings, file: string, queue: boolean, label: string, prefsByHelper: boolean) {
   if (label) queueLabels.set(file, label);
   await openNow(s, file, queue);
-  if (!queue && (s.audioLang || s.subLang)) {
+  if (!queue && !prefsByHelper && (s.audioLang || s.subLang)) {
     const prefs = { audioLang: s.audioLang || '', subLang: s.subLang || '', subOnlyIfForeign: s.subOnlyIfForeign !== false };
     langPrefsApply((m: string, p?: object) => kodiRpc(s, m, p), prefs).catch(() => {}); // best effort, in the background
   }
@@ -140,9 +151,19 @@ async function openNow(s: KodiSettings, file: string, queue: boolean): Promise<v
     await kodiRpc(s, 'Playlist.Clear', { playlistid: 1 }); // what is left from an earlier queue has played
     await kodiRpc(s, 'Playlist.Add', { playlistid: 1, item: { file } });
     await kodiRpc(s, 'Player.Open', { item: { playlistid: 1, position: 0 } });
+    await untilQueuePlays(() => queuePosition(s));
   } catch (e) {
     if (queue) throw e;
     await kodiRpc(s, 'Player.Open', { item: { file } });
+  }
+}
+
+// Player.Open returns before the player runs: the next video waits until the queue plays
+// (10 s at most: a video that fails to open doesn't hold the next one for long).
+async function untilQueuePlays(position: () => Promise<number | null>) {
+  for (let i = 0; i < 40; i++) {
+    if ((await position().catch(() => null)) != null) return;
+    await new Promise(r => setTimeout(r, 250));
   }
 }
 

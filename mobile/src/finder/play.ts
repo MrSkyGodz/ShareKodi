@@ -90,6 +90,11 @@ async function playViaHelper(s: KodiSettings, f: Found, subs: Found[], version: 
     playlist: f.content,
     title,
   };
+  // From 1.4.0 the helper applies them when the video starts, also later from the queue.
+  const byHelper = versionAtLeast(version, '1.4.0');
+  if (byHelper && (s.audioLang || s.subLang)) {
+    data.langPrefs = { audioLang: s.audioLang || '', subLang: s.subLang || '', subOnlyIfForeign: s.subOnlyIfForeign !== false };
+  }
   const notify = (message: string, d: object) => kodiRpc(s, 'JSONRPC.NotifyAll', { sender: 'sharekodi', message, data: d });
 
   if (utf8Length(JSON.stringify(data)) > STAGE_LIMIT) {
@@ -102,7 +107,7 @@ async function playViaHelper(s: KodiSettings, f: Found, subs: Found[], version: 
   } else {
     await notify('stage', data);
   }
-  await openVideo(s, `plugin://${HELPER_ID}/?id=${id}`, queue, queueLabel(f, title));
+  await openVideo(s, `plugin://${HELPER_ID}/?id=${id}`, queue, queueLabel(f, title), byHelper);
 }
 
 // queue: add to what Kodi plays next instead of playing now (see openVideo).

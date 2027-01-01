@@ -69,7 +69,13 @@ export function SettingsScreen({
     });
     if (stop.current) return;
     setScanning(false);
-    setStep(n ? '' : `Port ${port} üzerinde Kodi bulunamadı. Kodi açık mı, uzaktan kontrol izni verildi mi? Port farklıysa yukarıda değiştirip tekrar ara.`);
+    setStep(
+      n
+        ? ''
+        : "Kodi bulunamadı. Kodi açık ve bu telefonla aynı ağda mı? Kodi'de Ayarlar → Hizmetler → Kontrol altında " +
+            '"HTTP üzerinden uzaktan kontrole izin ver" ve "Başka sistemlerdeki uygulamaların uzaktan kontrolüne izin ver" açık olmalı. ' +
+            `İkincisi kapalıysa Kodi yalnızca ${port} portunda aranır: Kodi'nin web portu farklıysa yukarıya yazıp tekrar ara ya da adresi elle gir.`,
+    );
   };
 
   const pick = (f: Found) => {

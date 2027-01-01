@@ -13,7 +13,7 @@ import xbmc
 import xbmcgui
 import xbmcplugin
 
-from resources.lib import common, subtitles
+from resources.lib import common, langprefs, subtitles
 
 MIME = {'hls': 'application/vnd.apple.mpegurl', 'dash': 'application/dash+xml'}
 
@@ -103,7 +103,15 @@ def main():
         li.setSubtitles(subs)
 
     common.log('play %s (isa=%s, local=%s, subtitles=%d)' % (kind, use_isa, local, len(subs)))
+    player = xbmc.Player()
+    before = player.getPlayingFile() if player.isPlaying() else ''  # what this video replaces
     xbmcplugin.setResolvedUrl(handle, True, li)
+    # Here, not in the app or the browser: a video from the queue starts when they are closed.
+    if item.get('langPrefs'):
+        try:
+            langprefs.apply(item['langPrefs'], before)
+        except Exception as e:
+            common.log('language preferences: %s' % e)
 
 
 if __name__ == '__main__':

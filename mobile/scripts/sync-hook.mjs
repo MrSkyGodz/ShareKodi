@@ -27,6 +27,11 @@ const outputs = [
       read('langprefs.js') +
       '\nexport { LANGS, langKey, langPrefsApply, matchesLang };\n',
   },
+  {
+    // the helper applies the same preferences to a video that starts from the queue
+    out: join(here, '..', '..', 'kodi', 'plugin.video.sharekodi', 'resources', 'lib', 'langs.json'),
+    text: JSON.stringify(new Function(read('langprefs.js') + '\nreturn LANGS;')(), null, 1) + '\n',
+  },
 ];
 
 if (process.argv.includes('--check')) {
