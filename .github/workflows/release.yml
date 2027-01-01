@@ -20,6 +20,14 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - run: npm ci
+      # Google Play needs a higher versionCode on every upload: the run number always grows.
+      - run: |
+          node -e '
+            const fs = require("fs"), c = JSON.parse(fs.readFileSync("app.json", "utf8"));
+            c.expo.android.versionCode = Number(process.env.GITHUB_RUN_NUMBER);
+            if (process.env.GITHUB_REF_TYPE === "tag") c.expo.version = process.env.GITHUB_REF_NAME.replace(/^v/, "");
+            fs.writeFileSync("app.json", JSON.stringify(c, null, 2));
+            console.log("version", c.expo.version, "versionCode", c.expo.android.versionCode);'
       - run: npx expo prebuild -p android --no-install
       - run: ./gradlew assembleRelease bundleRelease --no-daemon -Dorg.gradle.jvmargs=-Xmx4g
         working-directory: mobile/android
