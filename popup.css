@@ -220,8 +220,7 @@ button:disabled { opacity: .45; cursor: default; }
 .skip { display: grid; grid-template-columns: 1fr 1fr 1.6fr 1fr 1fr; gap: 8px; }
 .skip .key { height: 30px; padding: 0; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .skip svg { width: 16px; height: 16px; }
-.skip select { border: 0; color: inherit; font: inherit; font-size: 12px; text-align: center; cursor: pointer; }
-.skip select:focus-visible, .hist-search:focus-visible { outline: 2px solid var(--led); outline-offset: 2px; }
+.hist-search:focus-visible { outline: 2px solid var(--led); outline-offset: 2px; }
 
 /* subtitle and audio pickers */
 .track-wrap { position: relative; }

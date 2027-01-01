@@ -191,7 +191,7 @@ let helperOn = false;
 let found = [];
 
 function renderVideos() {
-  const rank = m => (m.kind === 'Dosya' ? 1 : 0);
+  const rank = m => (m.ad ? 2 : 0) + (m.kind === 'Dosya' ? 1 : 0);
   const videos = found.filter(m => m.kind !== 'Altyazı').sort((a, b) => rank(a) - rank(b) || a.t - b.t);
   const subs = found.filter(m => m.kind === 'Altyazı');
   $('list').replaceChildren(...videos.map(row));
@@ -631,6 +631,11 @@ function openTrackMenu(type) {
       list.append(trackOption({ main: t('on'), sub: t('no_tracks') }, on,
         () => rpc('Player.SetSubtitle', { playerid: player, subtitle: 'on' })));
     }
+  } else if (type === 'speed') {
+    // A menu, not a <select>: arrow keys on a closed one would apply each value they pass.
+    // Kodi doesn't report the tempo, so none is marked.
+    $('trackMenuTitle').textContent = t('speed');
+    [0.75, 1, 1.25, 1.5, 2].forEach(v => list.append(trackOption({ main: v + '×' }, false, () => setSpeed(v))));
   } else {
     $('trackMenuTitle').textContent = t('audio');
     const streams = props.audiostreams || [];
@@ -648,13 +653,13 @@ function openTrackMenu(type) {
     });
   }
   $('trackMenu').hidden = false;
-  $(type === 'sub' ? 'subBtn' : 'audioBtn').setAttribute('aria-expanded', 'true');
+  $(type + 'Btn').setAttribute('aria-expanded', 'true');
   (list.querySelector('[aria-selected="true"]') || list.querySelector('button'))?.focus();
 }
 
 function closeTrackMenu() {
   if (!menuType) return;
-  $(menuType === 'sub' ? 'subBtn' : 'audioBtn').setAttribute('aria-expanded', 'false');
+  $(menuType + 'Btn').setAttribute('aria-expanded', 'false');
   menuType = null;
   $('trackMenu').hidden = true;
 }
@@ -706,14 +711,6 @@ function wireRemote() {
   $('copyNow').onclick = async () => {
     await navigator.clipboard.writeText(nowFile);
     setStatus(t('copied'), 'ok');
-  };
-
-  // Kodi doesn't report the tempo, so the picker only sends: it goes back to its label.
-  $('speed').onchange = () => {
-    const value = Number($('speed').value);
-    $('speed').value = '';
-    $('speed').blur();
-    run(() => setSpeed(value));
   };
 
   const vol = $('vol');
@@ -797,8 +794,7 @@ function wireRemote() {
       else if (e.key === 'ArrowUp') { e.preventDefault(); opts[Math.max(i - 1, 0)]?.focus(); }
       return;
     }
-    // the speed list keeps focus when closed without a pick: after a mouse click it must not eat keys
-    const typing = e.target.matches('input, textarea, select') && !(e.target.id === 'speed' && !tabbed);
+    const typing = e.target.matches('input, textarea, select');
     if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
     const fn = KEYS[e.key];
     if (!fn) return;

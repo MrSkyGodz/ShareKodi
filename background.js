@@ -7,7 +7,7 @@
 // 3) Once Kodi plays, picks the preferred audio / subtitle language (options page).
 // 4) Relays remote-control commands from the popup (a fixed list of JSON-RPC methods).
 
-importScripts('i18n.js', 'videosize.js', 'langprefs.js');
+importScripts('i18n.js', 'videosize.js', 'langprefs.js', 'finds.js', 'kodicore.js');
 const i18nReady = initI18n();
 
 const MENU_MAIN = 'sharekodi-send';
@@ -21,7 +21,8 @@ const FILE_RE = /\.(mp4|m4v|webm|mkv|mov|flv|mp3|m4a|ogg)(?:[?#]|$)/i;
 const SKIP_RE = /\.(ts|m4s|aac|vtt|srt|key|jpe?g|png|gif|webp)(?:[?#]|$)|googlevideo\.com\/videoplayback/i;
 const STREAM_CT_RE = /mpegurl|dash\+xml/i;
 const SUB_RE = /\.(vtt|srt|ass|ssa|ttml|dfxp)(?:[?#]|$)/i;
-const SUBTITLE = 'Altyazı';
+const { SUBTITLE, isAdFind, ranked, upgrade, repeatedSegment, uniqueSubtitles, quality } = Finds;
+const { HELPER_ID, youtubeId, versionAtLeast, helperAppliesPrefs, sameHostOnly, splitForRpc, sendParts, stagePayload, stage } = KodiCore;
 
 const LINK_PATTERNS = [
   '*://*.youtube.com/*', '*://youtu.be/*', '*://*.youtube-nocookie.com/*',
@@ -53,14 +54,9 @@ async function addMedia(tabId, entry) {
   const list = (media[tabId] ||= []);
   const existing = list.find(m => m.url === entry.url);
   if (existing) {
-    // Same address seen again, now with the playlist text from memory: keep that.
-    if (entry.content && !existing.content) {
-      Object.assign(existing, { content: entry.content, how: entry.how, note: entry.note || existing.note, lang: existing.lang || entry.lang || '' });
-      scheduleSave(media);
-      recordHistory(tabId, existing).catch(() => {});
-    } else if (entry.note && !existing.note) {
-      // The same playlist again with its quality read from it.
-      existing.note = entry.note;
+    const patch = upgrade(existing, entry); // same address seen again
+    if (patch) {
+      Object.assign(existing, patch);
       scheduleSave(media);
       recordHistory(tabId, existing).catch(() => {});
     }
@@ -79,13 +75,13 @@ async function addMedia(tabId, entry) {
 // resolve to a private address are not caught.
 function isPrivateHost(hostname) {
   const h = hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
-  if (h.includes(':')) return /^(::1?$|::ffff:|f[cd]|fe[89ab])/.test(h);
+  if (h.includes(':')) return /^(::1?$|::ffff:|64:ff9b::|f[cd]|fe[89ab])/.test(h); // 64:ff9b:: is NAT64
   const m = /^(\d+)\.(\d+)\.\d+\.\d+$/.exec(h);
   if (m) {
     const a = Number(m[1]), b = Number(m[2]);
-    return a === 0 || a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254);
+    return a === 0 || a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127);
   }
-  return !h.includes('.') || /\.(local|localhost)$/.test(h);
+  return !h.includes('.') || /\.(local|localhost|lan|internal|home\.arpa)$/.test(h);
 }
 function mayRead(target, page) {
   try {
@@ -177,15 +173,9 @@ async function readFileSizeNow(tabId, url, referer) {
   recordHistory(tabId, item).catch(() => {});
 }
 
-// Segmented subtitles arrive as many small .vtt files from one folder: keep one per folder.
-// Other subtitles (one file per language, often from the same API folder) are all kept.
 async function addSubtitle(tabId, entry) {
-  const folder = u => u.split(/[?#]/)[0].replace(/[^/]*$/, '');
-  const segment = u => /^https?:/i.test(u) && /\.vtt$/i.test(u.split(/[?#]/)[0]);
   const media = await getMedia();
-  const list = media[tabId] || [];
-  if (segment(entry.url) && !list.some(m => m.url === entry.url) &&
-      list.some(m => m.kind === SUBTITLE && segment(m.url) && folder(m.url) === folder(entry.url))) return;
+  if (repeatedSegment(media[tabId] || [], entry)) return;
   return addMedia(tabId, entry);
 }
 
@@ -354,25 +344,11 @@ chrome.tabs.onRemoved.addListener(tabId => { delete tabPage[tabId]; clearTab(tab
 
 // ---------- choosing what to send ----------
 
-function youtubeId(url) {
-  try {
-    const u = new URL(url);
-    const host = u.hostname.replace(/^(www|m)\./, '');
-    if (host === 'youtu.be') return u.pathname.slice(1, 12) || null;
-    if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
-      if (u.pathname === '/watch') return u.searchParams.get('v');
-      return u.pathname.match(/^\/(?:embed|shorts|live|v)\/([\w-]{11})/)?.[1] || null;
-    }
-  } catch { /* not a URL */ }
-  return null;
-}
-
 // What to play. entry: the detected media record, when there is one
 // (carries kind, frameId and, for playlists from memory, the playlist text).
 // How a queued item is listed: the page title and, as one page gives several, the video's size.
 function queueLabel(title, entry, fallback) {
-  const size = /(?:^|;)res=(\d+x\d+)/.exec(entry?.note || '')?.[1] || '';
-  return title ? [title, size].filter(Boolean).join(' · ') : fallback;
+  return title ? [title, quality(entry?.note)].filter(Boolean).join(' · ') : fallback;
 }
 
 function target(url, referer, entry = null, tabId = null) {
@@ -389,14 +365,11 @@ function target(url, referer, entry = null, tabId = null) {
   };
 }
 
-// Prefer sources from the frame that was right-clicked; streams (HLS/DASH) over files;
-// within a kind, the earliest one (an HLS master playlist is fetched before its variants).
-// Playlists that exist only in memory are usable only through the Kodi helper.
+// Prefer sources from the frame that was right-clicked, unless it holds only ads; then the
+// shared order (finds.js). Playlists that exist only in memory need the Kodi helper.
 function pickBest(all, frameId, helper = false) {
-  const list = all.filter(m => m.kind !== SUBTITLE && (helper || /^https?:/i.test(m.url)));
-  const inFrame = list.filter(m => m.frameId === frameId);
-  const pool = inFrame.length ? inFrame : list;
-  return pool.find(m => m.kind !== 'Dosya') || pool[0] || null;
+  const list = ranked(all, helper);
+  return list.find(m => m.frameId === frameId && !isAdFind(m)) || list[0] || null;
 }
 
 async function resolve(info, tab, helper) {
@@ -454,14 +427,14 @@ function base64(text) {
   return btoa(String.fromCharCode(...new TextEncoder().encode(text)));
 }
 
-// The password stays on this device: older versions kept it in storage.sync.
+// The password is kept on this device: older versions kept it in storage.sync.
+// The synced copy is not removed yet: the user's other devices on an old version still read it.
 async function kodiPass() {
-  const { pass: synced } = await chrome.storage.sync.get('pass');
   const { pass } = await chrome.storage.local.get('pass');
-  if (synced === undefined) return pass || '';
-  if (pass === undefined) await chrome.storage.local.set({ pass: synced });
-  await chrome.storage.sync.remove('pass');
-  return pass ?? synced;
+  if (pass !== undefined) return pass;
+  const { pass: synced } = await chrome.storage.sync.get('pass');
+  if (synced !== undefined) await chrome.storage.local.set({ pass: synced });
+  return synced || '';
 }
 kodiPass().catch(() => {});
 
@@ -493,93 +466,10 @@ async function kodiRpc(method, params) {
 }
 
 // ---------- Kodi helper add-on (plugin.video.sharekodi), optional ----------
-
-const HELPER_ID = 'plugin.video.sharekodi';
-
-// { installed, enabled, version }. Any error (old Kodi, add-on missing) means "not there".
-async function helperStatus() {
-  try {
-    const r = await kodiRpc('Addons.GetAddonDetails', { addonid: HELPER_ID, properties: ['enabled', 'version'] });
-    return { installed: true, enabled: !!r?.addon?.enabled, version: r?.addon?.version || '' };
-  } catch {
-    return { installed: false, enabled: false, version: '' };
-  }
-}
-
-async function helperReady() {
-  return (await helperStatus()).enabled;
-}
-
-const MAX_SUBS_SENT = 8;
-
-// Hands everything to the helper through Kodi's own JSON-RPC, then plays its plugin URL.
-// Kodi refuses JSON-RPC requests over 64 KB (MAX_HTTP_POST_SIZE); stay well under it.
-const STAGE_LIMIT = 48 * 1024;
-const PART_LIMIT = 40 * 1024;
-
-function utf8Length(s) {
-  return new TextEncoder().encode(s).length;
-}
-
-// Pieces whose JSON-encoded size stays under PART_LIMIT.
-function splitForRpc(text) {
-  const parts = [];
-  let i = 0;
-  while (i < text.length) {
-    let n = Math.min(PART_LIMIT, text.length - i);
-    while (n > 1 && utf8Length(JSON.stringify(text.slice(i, i + n))) > PART_LIMIT) n = Math.floor(n / 2);
-    // don't cut a surrogate pair in half
-    const c = text.charCodeAt(i + n - 1);
-    if (n > 1 && c >= 0xd800 && c <= 0xdbff) n--;
-    parts.push(text.slice(i, i + n));
-    i += n;
-  }
-  return parts;
-}
-
-async function sendParts(id, parts) {
-  for (let index = 0; index < parts.length; index++) {
-    await kodiRpc('JSONRPC.NotifyAll', { sender: 'sharekodi', message: 'stagepart', data: { id, index, text: parts[index] } });
-  }
-}
-
-function versionAtLeast(v, min) {
-  const a = String(v || '0').split('.').map(Number), b = min.split('.').map(Number);
-  for (let k = 0; k < Math.max(a.length, b.length); k++) {
-    if ((a[k] || 0) !== (b[k] || 0)) return (a[k] || 0) > (b[k] || 0);
-  }
-  return true;
-}
-
-// True when every absolute address in the playlist is on the same host as `url`.
-function sameHostOnly(text, url) {
-  let host;
-  try { host = new URL(url).host; } catch { return false; }
-  if (!host) return false;
-  // "//host/..." has no scheme, and "&#47;" can spell one out in a DASH manifest.
-  if (/&#/.test(text) || /(^|[\s"'>=])\/\/[^\/\s]/m.test(text)) return false;
-  for (const m of text.matchAll(/https?:\/\/[^\s"'<>]+/gi)) {
-    try { if (new URL(m[0]).host !== host) return false; } catch { return false; }
-  }
-  return true;
-}
-
-// Open through Kodi's video playlist. With a bare Player.Open of a plugin address
-// Kodi may keep the music playlist current; it then reports the video player as
-// player 0, and subtitle and audio commands fail ("Failed to execute method").
-// Kodi's video playlist is the queue: what plays now and what comes after it (as in the
-// phone app). Where the video player is in it, or null when it isn't playing from it.
-async function queuePosition() {
-  const players = await kodiRpc('Player.GetActivePlayers');
-  const p = (players || []).find(x => x.type === 'video');
-  if (!p) return null;
-  const pr = await kodiRpc('Player.GetProperties', { playerid: p.playerid, properties: ['playlistid', 'position'] });
-  return pr?.playlistid === 1 && pr.position >= 0 ? pr.position : null;
-}
+// The queue and the hand-over to the helper are in kodicore.js, shared with the phone app.
 
 // Queued items Kodi can't name yet (a helper item is named once it plays): the page title.
 async function rememberLabel(file, label) {
-  if (!label) return;
   const { queueLabels = {} } = await chrome.storage.session.get('queueLabels');
   queueLabels[file] = label;
   const keys = Object.keys(queueLabels);
@@ -587,83 +477,26 @@ async function rememberLabel(file, label) {
   await chrome.storage.session.set({ queueLabels });
 }
 
-// queue: added after what is queued, started at once when nothing plays from the queue.
-// Otherwise played now: while the queue plays it takes the current item's place and the
-// rest of the queue still follows; with no queue playing it starts a new one.
-// One at a time: a second video queued before the first has started would find Kodi idle
-// and start a new queue, losing the first.
-let opening = Promise.resolve();
-function openVideo(file, queue = false, label = '') {
-  const p = opening.then(() => openVideoNow(file, queue, label));
-  opening = p.catch(() => {});
-  return p;
-}
+const kodiEnv = {
+  rpc: kodiRpc,
+  setLabel: rememberLabel,
+  getLabels: async () => (await chrome.storage.session.get('queueLabels')).queueLabels || {},
+  queuePluginError: () => new Error(t('err_queue_plugin')),
+  blockedPluginError: () => new Error(t('err_not_allowed'))
+};
+const openVideo = (file, queue, label) => KodiCore.openVideo(kodiEnv, file, queue, label);
+const upNext = () => KodiCore.upNext(kodiEnv);
+const helperStatus = () => KodiCore.helperStatus(kodiEnv);
 
-// Player.Open returns before the player runs: the next video waits until the queue plays
-// (10 s at most: a video that fails to open doesn't hold the next one for long).
-async function untilQueuePlays() {
-  for (let i = 0; i < 40; i++) {
-    if ((await queuePosition().catch(() => null)) != null) return;
-    await new Promise(r => setTimeout(r, 250));
-  }
-}
-
-async function openVideoNow(file, queue, label) {
-  await rememberLabel(file, label).catch(() => {});
-  // Other add-ons' links (YouTube) are opened directly: adding them to a playlist makes
-  // Kodi run the add-on just to list the item, which can hang it. Our helper is fine there.
-  const otherPlugin = /^plugin:/i.test(file) && !/^plugin:\/\/plugin\.video\.sharekodi\//i.test(file);
-  if (otherPlugin) {
-    if (queue) throw new Error(t('err_queue_plugin'));
-    return kodiRpc('Player.Open', { item: { file } });
-  }
-  // A failed read is not "idle": taking it for one would clear the queue.
-  const at = await queuePosition();
-  if (at != null) {
-    if (queue) return kodiRpc('Playlist.Add', { playlistid: 1, item: { file } });
-    await kodiRpc('Playlist.Insert', { playlistid: 1, position: at + 1, item: { file } });
-    await kodiRpc('Player.GoTo', { playerid: 1, to: at + 1 });
-    return kodiRpc('Playlist.Remove', { playlistid: 1, position: at }); // the one it replaced
-  }
-  try {
-    await kodiRpc('Playlist.Clear', { playlistid: 1 }); // what is left from an earlier queue has played
-    await kodiRpc('Playlist.Add', { playlistid: 1, item: { file } });
-    const opened = await kodiRpc('Player.Open', { item: { playlistid: 1, position: 0 } });
-    await untilQueuePlays();
-    return opened;
-  } catch (e) {
-    if (queue) throw e;
-    return kodiRpc('Player.Open', { item: { file } });
-  }
-}
-
-// What comes after the current item, while the queue plays.
-async function upNext() {
-  const at = await queuePosition();
-  if (at == null) return [];
-  const [r, { queueLabels = {} }] = await Promise.all([
-    kodiRpc('Playlist.GetItems', { playlistid: 1, properties: ['title', 'file'] }),
-    chrome.storage.session.get('queueLabels')
-  ]);
-  return (r?.items || []).slice(at + 1).map((it, i) => ({
-    position: at + 1 + i,
-    label: queueLabels[it.file] || it.title || (/^plugin:/.test(it.file || '') ? '' : it.label) || it.file || 'Video'
-  }));
+async function helperReady() {
+  return (await helperStatus()).enabled;
 }
 
 async function playViaHelper(tg) {
   const media = tg.subtitles || (tg.tabId != null ? (await getMedia())[tg.tabId] || [] : []);
   const allSubs = media.filter(m => m.kind === SUBTITLE);
   const frameSubs = allSubs.filter(m => m.frameId === tg.frameId);
-  // The same subtitle is often caught twice (its address and the player's copy in memory): one each.
-  const seen = new Set();
-  const subtitles = (frameSubs.length ? frameSubs : allSubs).filter(s => {
-    const key = s.content ? 'c:' + s.content.replace(/\r/g, '').replace(/^\uFEFF/, '').trim() : 'u:' + s.url;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  }).slice(-MAX_SUBS_SENT)
-    .map(s => ({ url: /^https?:/i.test(s.url) ? s.url : '', lang: s.lang || '', label: s.label || '', content: s.content || '' }));
+  const subtitles = uniqueSubtitles(frameSubs.length ? frameSubs : allSubs);
 
   const headers = await buildHeaders(tg.file, tg.referer);
   // The playlist text came from the page, so a page could point its segments at
@@ -672,52 +505,35 @@ async function playViaHelper(tg) {
 
   const kind = tg.content ? tg.kind : await realKind(tg.file, tg.referer, tg.kind, tg.page ?? await tabUrl(tg.tabId));
   const id = crypto.randomUUID().replace(/-/g, '');
-  const data = {
-    id,
-    url: tg.content ? '' : tg.file,
-    kind: { HLS: 'hls', DASH: 'dash' }[kind] || 'file',
-    headers,
-    subtitles,
-    playlist: tg.content || '',
-    title: tg.title || ''
-  };
   const version = (await helperStatus()).version;
-  // From 1.4.0 the helper applies them when the video starts, also later from the queue.
-  if (versionAtLeast(version, '1.4.0')) {
-    const p = await chrome.storage.sync.get({ audioLang: '', subLang: '', subOnlyIfForeign: true });
-    if (p.audioLang || p.subLang) data.langPrefs = p;
+  let prefs = {};
+  if (helperAppliesPrefs(version)) {
+    prefs = await chrome.storage.sync.get({ audioLang: '', subLang: '', subOnlyIfForeign: true });
     tg.prefsByHelper = true;
   }
-  if (utf8Length(JSON.stringify(data)) > STAGE_LIMIT) {
-    // Kodi's JSON-RPC takes at most 64 KB per request: send big items in parts.
-    if (versionAtLeast(version, '1.0.2')) {
-      // the whole item, packed: playlist and subtitle texts together
-      const parts = splitForRpc(JSON.stringify(data));
-      await sendParts(id, parts);
-      await kodiRpc('JSONRPC.NotifyAll', { sender: 'sharekodi', message: 'stage', data: { id, parts: parts.length, packed: true } });
-      return openVideo(`plugin://${HELPER_ID}/?id=${id}`, tg.queue, tg.queueLabel);
-    }
+  const data = stagePayload({ id, url: tg.file, content: tg.content, kind, headers, subtitles, title: tg.title, prefs, version });
+  const file = await stage(kodiEnv, data, version, async data => {
     // older helpers: subtitles only by address
     data.subtitles = data.subtitles.filter(x => x.url).map(x => ({ ...x, content: '' }));
     if (data.playlist && versionAtLeast(version, '1.0.1')) {
       const parts = splitForRpc(data.playlist);
       data.playlist = '';
       data.parts = parts.length;
-      await sendParts(id, parts);
+      await sendParts(kodiEnv, id, parts);
     } else if (data.playlist && /^https?:/i.test(tg.file)) {
       data.playlist = '';
       data.url = tg.file;
     } else if (data.playlist) {
       throw new Error(t('err_helper_update'));
     }
-  }
-  await kodiRpc('JSONRPC.NotifyAll', { sender: 'sharekodi', message: 'stage', data });
-  return openVideo(`plugin://${HELPER_ID}/?id=${id}`, tg.queue, tg.queueLabel);
+    return data;
+  });
+  return openVideo(file, tg.queue, tg.queueLabel);
 }
 
 async function playOnKodi(tg, helper) {
   let result;
-  if (tg.file.startsWith('plugin://')) {
+  if (/^plugin:/i.test(tg.file)) {
     result = await openVideo(tg.file, tg.queue, tg.queueLabel);
   } else if (helper ?? await helperReady()) {
     result = await playViaHelper(tg);
@@ -981,6 +797,8 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         if (tabId == null || tabId < 0) return;
         const isSub = msg.kind === SUBTITLE || SUB_RE.test(msg.url);
         if (!isSub && SKIP_RE.test(msg.url)) return;
+        // Pages report these: web addresses, or a playlist that is only in memory.
+        if (!/^https?:/i.test(msg.url) && !(/^blob:/i.test(msg.url) && msg.content)) return;
         const entry = {
           url: msg.url,
           kind: isSub ? SUBTITLE : (msg.kind || kindOf(msg.url)),
@@ -996,7 +814,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         };
         return isSub ? addSubtitle(tabId, entry) : addMedia(tabId, entry);
       }
-      case 'list': return (await getMedia())[msg.tabId] || [];
+      case 'list': return ((await getMedia())[msg.tabId] || []).map(m => ({ ...m, ad: isAdFind(m) })); // the popup lists ads last too
       case 'send': {
         const entry = ((await getMedia())[msg.tabId] || []).find(m => m.url === msg.url) || null;
         const tg = target(msg.url, entry?.referer ?? msg.referer, entry, msg.tabId ?? null);
@@ -1007,12 +825,9 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         return playOnKodi(tg);
       }
       case 'upNext': return upNext();
-      case 'queuePlay': return kodiRpc('Player.GoTo', { playerid: 1, to: msg.position });
-      case 'queueRemove': return kodiRpc('Playlist.Remove', { playlistid: 1, position: msg.position });
-      case 'queueClear': { // everything after the current item, from the end so positions don't shift
-        for (const it of (await upNext()).reverse()) await kodiRpc('Playlist.Remove', { playlistid: 1, position: it.position });
-        return true;
-      }
+      case 'queuePlay': return KodiCore.playQueued(kodiEnv, msg.position);
+      case 'queueRemove': return KodiCore.removeQueued(kodiEnv, msg.position);
+      case 'queueClear': await KodiCore.clearUpNext(kodiEnv); return true;
       case 'history': {
         const hours = await historyHours();
         const visits = pruneHistory(await getHistory(), hours);

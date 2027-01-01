@@ -1,5 +1,6 @@
 // Kodi JSON-RPC client. Same requests as the extension's background.js (kodiRpc, openVideo).
 
+import * as core from './kodicore';
 import { langPrefsApply } from './langprefs';
 
 export type LangChange = { what: 'audio' | 'sub' | 'subOff' | 'subMissing'; lang?: string };
@@ -68,21 +69,7 @@ export async function kodiVersion(s: KodiSettings): Promise<string> {
 
 // ---------- links ----------
 
-export function youtubeId(url: string): string | null {
-  try {
-    const u = new URL(url);
-    const host = u.hostname.replace(/^(www|m|music)\./, '');
-    if (host === 'youtu.be') return u.pathname.slice(1, 12) || null;
-    if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
-      if (u.pathname === '/watch') return u.searchParams.get('v');
-      const m = u.pathname.match(/^\/(?:embed|shorts|live|v)\/([\w-]{11})/);
-      return m ? m[1] : null;
-    }
-  } catch {
-    // not a URL
-  }
-  return null;
-}
+export const youtubeId: (url: string) => string | null = core.youtubeId;
 
 const MEDIA_RE = /\.(m3u8|mpd|mp4|m4v|webm|mkv|mov|mp3|aac|flac)(?:[?#]|$)/i;
 
@@ -116,38 +103,24 @@ export function resolveLink(raw: string): Resolved | null {
   return null;
 }
 
-// Kodi's video playlist is the queue: what plays now and what comes after it.
+// ---------- queue ----------
+// The queue and the hand-over to the helper are in kodicore.js, shared with the extension.
+
 // Labels for queued items Kodi can't name yet (a helper item is named once it plays).
 const queueLabels = new Map<string, string>();
 
-// Where the video player is in the queue, or null when it isn't playing from it.
-async function queuePosition(s: KodiSettings): Promise<number | null> {
-  const players: { playerid: number; type: string }[] = await kodiRpc(s, 'Player.GetActivePlayers');
-  const p = players.find(x => x.type === 'video');
-  if (!p) return null;
-  const pr = await kodiRpc(s, 'Player.GetProperties', { playerid: p.playerid, properties: ['playlistid', 'position'] });
-  return pr?.playlistid === 1 && pr.position >= 0 ? pr.position : null;
-}
+export const kodiEnv = (s: KodiSettings) => ({
+  rpc: (method: string, params?: object) => kodiRpc(s, method, params),
+  setLabel: (file: string, label: string) => queueLabels.set(file, label),
+  getLabels: () => Object.fromEntries(queueLabels),
+  queuePluginError: () => new KodiError('Başka bir eklentinin bağlantısı (ör. YouTube) sıraya eklenemez. Hemen oynatın.'),
+  blockedPluginError: () => new KodiError('Güvenlik için açılmadı: eklenti (plugin://) bağlantılarından yalnızca YouTube kabul edilir.'),
+});
 
-// Same order as background.js openVideo: other add-ons' plugin links directly,
-// everything else through the video playlist so Kodi reports it as the video player.
-// queue: added after what is queued, started at once when nothing plays from the queue.
-// Otherwise played now: while the queue plays it takes the current item's place and the
-// rest of the queue still follows; with no queue playing it starts a new one.
-// One at a time: a second video queued before the first has started would find Kodi idle
-// and start a new queue, losing the first.
-let opening: Promise<unknown> = Promise.resolve();
-
-// prefsByHelper: the helper applies the language preferences itself (see play.ts).
-export function openVideo(s: KodiSettings, file: string, queue = false, label = '', prefsByHelper = false): Promise<void> {
-  const p = opening.then(() => openVideoNow(s, file, queue, label, prefsByHelper));
-  opening = p.catch(() => {});
-  return p;
-}
-
-async function openVideoNow(s: KodiSettings, file: string, queue: boolean, label: string, prefsByHelper: boolean) {
-  if (label) queueLabels.set(file, label);
-  await openNow(s, file, queue);
+// See kodicore.js openVideo. prefsByHelper: the helper applies the language preferences itself
+// (see play.ts); otherwise they are applied here, once the video has opened.
+export async function openVideo(s: KodiSettings, file: string, queue = false, label = '', prefsByHelper = false): Promise<void> {
+  await core.openVideo(kodiEnv(s), file, queue, label);
   if (!queue && !prefsByHelper && (s.audioLang || s.subLang)) {
     const prefs = { audioLang: s.audioLang || '', subLang: s.subLang || '', subOnlyIfForeign: s.subOnlyIfForeign !== false };
     langPrefsApply((m: string, p?: object) => kodiRpc(s, m, p), prefs)
@@ -158,64 +131,12 @@ async function openVideoNow(s: KodiSettings, file: string, queue: boolean, label
   }
 }
 
-async function openNow(s: KodiSettings, file: string, queue: boolean): Promise<void> {
-  const isOtherPlugin = /^plugin:/i.test(file) && !/^plugin:\/\/plugin\.video\.sharekodi\//i.test(file);
-  // A failed read is not "idle": taking it for one would clear the queue.
-  const at = await queuePosition(s);
-  if (at != null) {
-    if (queue) {
-      await kodiRpc(s, 'Playlist.Add', { playlistid: 1, item: { file } });
-    } else {
-      await kodiRpc(s, 'Playlist.Insert', { playlistid: 1, position: at + 1, item: { file } });
-      await kodiRpc(s, 'Player.GoTo', { playerid: 1, to: at + 1 });
-      await kodiRpc(s, 'Playlist.Remove', { playlistid: 1, position: at }); // the one it replaced
-    }
-    return;
-  }
-  try {
-    if (isOtherPlugin && !queue) {
-      await kodiRpc(s, 'Player.Open', { item: { file } });
-      return;
-    }
-    await kodiRpc(s, 'Playlist.Clear', { playlistid: 1 }); // what is left from an earlier queue has played
-    await kodiRpc(s, 'Playlist.Add', { playlistid: 1, item: { file } });
-    await kodiRpc(s, 'Player.Open', { item: { playlistid: 1, position: 0 } });
-    await untilQueuePlays(() => queuePosition(s));
-  } catch (e) {
-    if (queue) throw e;
-    await kodiRpc(s, 'Player.Open', { item: { file } });
-  }
-}
-
-// Player.Open returns before the player runs: the next video waits until the queue plays
-// (10 s at most: a video that fails to open doesn't hold the next one for long).
-async function untilQueuePlays(position: () => Promise<number | null>) {
-  for (let i = 0; i < 40; i++) {
-    if ((await position().catch(() => null)) != null) return;
-    await new Promise(r => setTimeout(r, 250));
-  }
-}
-
 export type QueueItem = { position: number; label: string };
 
-// What comes after the current item, while the queue plays.
-export async function upNext(s: KodiSettings): Promise<QueueItem[]> {
-  const at = await queuePosition(s);
-  if (at == null) return [];
-  const r = await kodiRpc(s, 'Playlist.GetItems', { playlistid: 1, properties: ['title', 'file'] });
-  return (r?.items || []).slice(at + 1).map((it: any, i: number) => ({
-    position: at + 1 + i,
-    label: queueLabels.get(it.file) || it.title || (/^plugin:/.test(it.file || '') ? '' : it.label) || it.file || 'Video',
-  }));
-}
-
-export const playQueued = (s: KodiSettings, position: number) => kodiRpc(s, 'Player.GoTo', { playerid: 1, to: position });
-export const removeQueued = (s: KodiSettings, position: number) => kodiRpc(s, 'Playlist.Remove', { playlistid: 1, position });
-// Everything after the current item, from the end so positions don't shift.
-export async function clearUpNext(s: KodiSettings) {
-  const items = await upNext(s);
-  for (const it of items.reverse()) await removeQueued(s, it.position);
-}
+export const upNext = (s: KodiSettings): Promise<QueueItem[]> => core.upNext(kodiEnv(s));
+export const playQueued = (s: KodiSettings, position: number): Promise<unknown> => core.playQueued(kodiEnv(s), position);
+export const removeQueued = (s: KodiSettings, position: number): Promise<unknown> => core.removeQueued(kodiEnv(s), position);
+export const clearUpNext = (s: KodiSettings): Promise<void> => core.clearUpNext(kodiEnv(s));
 
 // ---------- remote ----------
 

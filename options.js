@@ -75,7 +75,7 @@ async function save() {
   $('port').value = port;
 
   await chrome.storage.local.set({ pass: $('pass').value });
-  await chrome.storage.sync.remove('pass');
+  // the sync copy stays this release: removing it would take the password from devices still on the old version
   await chrome.storage.sync.set({
     host,
     port,
@@ -152,8 +152,7 @@ async function showHelper() {
 // Kodi's remote API can't install add-ons, so each step opens the right screen on the TV
 // and the list ticks itself off as Kodi reports the step done.
 
-const REPO_URL = 'https://mrskygodz.github.io/ShareKodi/';
-const STEPS = ['wizUnknown', 'wizSource', 'wizRepo', 'wizHelper'];
+const STEP_ELEMENT = { unknown: 'wizUnknown', source: 'wizSource', repo: 'wizRepo', helper: 'wizHelper' };
 let wizardTimer = null;
 
 async function rpc(method, params) {
@@ -162,37 +161,16 @@ async function rpc(method, params) {
   return r.result;
 }
 
-async function wizardState() {
-  const ok = p => p.then(() => true, () => false);
-  const [unknown, sources, repo, helper] = await Promise.all([
-    rpc('Settings.GetSettingValue', { setting: 'addons.unknownsources' }).then(r => r.value === true, () => false),
-    rpc('Files.GetSources', { media: 'files' }).then(r => (r.sources || []).some(x => /mrskygodz\.github\.io\/sharekodi/i.test(x.file)), () => false),
-    ok(rpc('Addons.GetAddonDetails', { addonid: 'repository.sharekodi' })),
-    rpc('Addons.GetAddonDetails', { addonid: 'plugin.video.sharekodi', properties: ['enabled'] }).then(r => r.addon, () => null)
-  ]);
-  return {
-    // once the helper is installed, only enabling it is left
-    wizUnknown: unknown || !!helper,
-    // a source isn't needed any more once the repository is in
-    wizSource: sources || repo || !!helper,
-    wizRepo: repo || !!helper,
-    wizHelper: !!helper?.enabled,
-    helperInstalled: !!helper
-  };
-}
-
 async function refreshWizard() {
   let st;
-  try { st = await wizardState(); } catch { return; }
-  let current = null;
-  for (const id of STEPS) {
-    const done = st[id];
-    if (!done && !current) current = id;
-    $(id).dataset.state = done ? 'done' : id === current ? 'current' : 'todo';
+  try { st = await helperSetup.state(rpc); } catch { return; }
+  const current = HELPER_STEPS.find(step => !st[step]);
+  for (const step of HELPER_STEPS) {
+    $(STEP_ELEMENT[step]).dataset.state = st[step] ? 'done' : step === current ? 'current' : 'todo';
   }
-  $('wizEnableBtn').hidden = !(st.helperInstalled && !st.wizHelper);
-  $('wizHelperBtn').hidden = st.helperInstalled;
-  if (st.wizHelper) showHelper(); // finished: show the plain status again
+  $('wizEnableBtn').hidden = !(st.installed && !st.helper);
+  $('wizHelperBtn').hidden = st.installed;
+  if (st.helper) showHelper(); // finished: show the plain status again
 }
 
 function startWizard() {
@@ -221,14 +199,9 @@ async function wizAction(fn, note) {
   }
 }
 
-// Kodi's on-screen keyboard dialog: the address is typed only into that.
-const KEYBOARD_WINDOW = 10103;
-
 async function typeAddress() {
   try {
-    const r = await rpc('GUI.GetProperties', { properties: ['currentwindow'] });
-    if (r?.currentwindow?.id !== KEYBOARD_WINDOW) return wizNote(t('wiz2_note_nokbd'), 'error');
-    await rpc('Input.SendText', { text: REPO_URL, done: true });
+    if (!(await helperSetup.typeAddress(rpc))) return wizNote(t('wiz2_note_nokbd'), 'error');
     wizNote(t('wiz2_note_typed'));
     setTimeout(refreshWizard, 800);
   } catch (e) {
@@ -239,23 +212,22 @@ async function typeAddress() {
 // Once Kodi has read the repository's list, opening the helper's address makes Kodi ask
 // "download this add-on?". Kodi needs a while after the repository is installed.
 async function installHelper() {
-  const id = 'plugin.video.sharekodi';
   $('wizHelperBtn').disabled = true;
   try {
-    if (!(await wizardState()).wizRepo) return wizNote(t('wiz4_need_repo'), 'error');
+    if (!(await helperSetup.state(rpc)).repo) return wizNote(t('wiz4_need_repo'), 'error');
     wizNote(t('wiz4_wait'));
     for (let i = 0; i < 20; i++) {
-      const r = await rpc('Addons.GetAddons', { type: 'xbmc.python.pluginsource', installed: false, properties: ['name'] })
-        .catch(() => null); // an older Kodi: by hand, below
-      if (!r) break;
-      if ((r.addons || []).some(a => a.addonid === id)) {
-        await rpc('GUI.ActivateWindow', { window: 'videos', parameters: [`plugin://${id}/`, 'return'] });
+      const available = await helperSetup.available(rpc);
+      if (available === null) break; // an older Kodi: by hand, below
+      if (available) {
+        // Kodi may answer only after the user has chosen on the TV: the wizard's refresh ticks the step
+        helperSetup.install(rpc).catch(() => {});
         wizNote(t('wiz4_note'));
         return;
       }
       await new Promise(done => setTimeout(done, 3000));
     }
-    await rpc('GUI.ActivateWindow', { window: 'addonbrowser', parameters: ['addons://repos/'] });
+    await helperSetup.openRepos(rpc);
     wizNote(t('wiz4_note_manual'));
   } catch (e) {
     wizNote(e.message, 'error');
@@ -266,102 +238,25 @@ async function installHelper() {
 
 function wireWizard() {
   $('repoUrl').textContent = REPO_URL;
-  $('wizUnknownBtn').onclick = () => wizAction(
-    () => rpc('Settings.SetSettingValue', { setting: 'addons.unknownsources', value: true }), t('wiz1_note'));
-  $('wizFilesBtn').onclick = () => wizAction(() => rpc('GUI.ActivateWindow', { window: 'filemanager' }), t('wiz2_note_open'));
+  // Kodi answers only after the user picks Yes/No on the TV; the 3 s refresh ticks the step.
+  $('wizUnknownBtn').onclick = () => wizAction(async () => { helperSetup.allowUnknown(rpc).catch(() => {}); }, t('wiz1_note'));
+  $('wizFilesBtn').onclick = () => wizAction(() => helperSetup.openFiles(rpc), t('wiz2_note_open'));
   $('wizTypeBtn').onclick = typeAddress;
-  $('wizRepoBtn').onclick = () => wizAction(
-    () => rpc('GUI.ActivateWindow', { window: 'addonbrowser', parameters: ['addons://install/'] }), t('wiz3_note'));
+  $('wizRepoBtn').onclick = () => wizAction(() => helperSetup.openInstall(rpc), t('wiz3_note'));
   $('wizHelperBtn').onclick = installHelper;
-  $('wizEnableBtn').onclick = () => wizAction(
-    () => rpc('Addons.SetAddonEnabled', { addonid: 'plugin.video.sharekodi', enabled: true }), '');
+  $('wizEnableBtn').onclick = () => wizAction(() => helperSetup.enable(rpc), '');
 }
 
 // ---------- network discovery ----------
-// Browsers can't send UDP (SSDP / mDNS queries), so discovery is HTTP probing:
-// first the usual hostnames of Kodi boxes, then a /24 subnet scan. Each host is asked two
-// ways at once, as in the phone app: POST /jsonrpc on the typed web port, and Kodi's JSON-RPC
-// WebSocket on 9090, which needs no password and tells Kodi's web port, so a Kodi on another
-// web port is found too.
+// Browsers can't send UDP (SSDP / mDNS queries), so discovery is probing (discover.js):
+// first the usual hostnames of Kodi boxes, then /24 subnet scans.
 
-const HOSTNAMES = ['kodi.local', 'libreelec.local', 'coreelec.local', 'osmc.local', 'kodi', 'libreelec', 'coreelec', 'osmc'];
-const COMMON_SUBNETS = ['192.168.1', '192.168.0', '192.168.2', '192.168.178', '192.168.100', '192.168.50', '192.168.88', '10.0.0', '10.0.1', '172.16.0'];
-const SUBNET_RE = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
-const PROBE_TIMEOUT = 1500;
 const CONCURRENCY = 64;
+// credentials omitted: a 401 must never pop the browser's login dialog
+const FETCH_OPTIONS = { credentials: 'omit' };
 
 let scanning = false;
 let stopRequested = false;
-
-// Returns {host, port, open, off?} if a Kodi answers there, else null.
-// open: true = it answered "pong" (no password set in Kodi),
-//       false = it asks for a password (realm "XBMC"/"Kodi"). The password is never sent while scanning.
-async function probe(host, port, scheme = 'http') {
-  try {
-    const headers = { 'Content-Type': 'application/json' };
-    const res = await fetch(`${scheme}://${host}:${port}/jsonrpc`, {
-      method: 'POST',
-      credentials: 'omit', // never pops a browser login dialog on 401
-      headers,
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'JSONRPC.Ping' }),
-      signal: AbortSignal.timeout(PROBE_TIMEOUT)
-    });
-    if (res.status === 401) {
-      return /xbmc|kodi/i.test(res.headers.get('www-authenticate') || '') ? { host, port, open: false } : null;
-    }
-    if (!res.ok) return null;
-    const json = await res.json().catch(() => null);
-    return json?.result === 'pong' ? { host, port, open: true } : null;
-  } catch {
-    return null;
-  }
-}
-
-const WS_PORT = 9090;
-
-// Kodi's JSON-RPC WebSocket ("Allow remote control from applications on other systems").
-function probeWs(host) {
-  return new Promise(resolve => {
-    let ws;
-    const got = {};
-    const done = r => {
-      clearTimeout(timer);
-      try { ws.close(); } catch {}
-      resolve(r);
-    };
-    const timer = setTimeout(() => done(null), PROBE_TIMEOUT);
-    try {
-      ws = new WebSocket(`ws://${host}:${WS_PORT}/jsonrpc`);
-    } catch {
-      done(null);
-      return;
-    }
-    const ask = (id, setting) => ws.send(JSON.stringify({ jsonrpc: '2.0', id, method: 'Settings.GetSettingValue', params: { setting } }));
-    ws.onopen = () => {
-      ask(1, 'services.webserverport');
-      ask(2, 'services.webserverauthentication');
-      ask(3, 'services.webserver');
-    };
-    ws.onmessage = e => {
-      let m;
-      try { m = JSON.parse(String(e.data)); } catch { return; }
-      if (m?.jsonrpc !== '2.0' || ![1, 2, 3].includes(m.id)) return; // Kodi's own notifications
-      got[m.id] = m.result?.value;
-      if (1 in got && 2 in got && 3 in got) {
-        const port = Number(got[1]);
-        done(port > 0 ? { host, port, open: got[2] === false, off: got[3] === false } : null);
-      }
-    };
-    ws.onerror = () => done(null);
-    ws.onclose = () => done(null);
-  });
-}
-
-// Both ways at once; the WebSocket's answer wins, as it knows the web port.
-async function probeBoth(host, port, scheme) {
-  const [web, ws] = await Promise.all([probe(host, port, scheme), probeWs(host)]);
-  return ws || web;
-}
 
 // ---------- turning on remote control over the WebSocket ----------
 
@@ -458,31 +353,6 @@ function remoteForm(li, host) {
   input.focus();
 }
 
-async function runPool(items, worker, onProgress) {
-  let next = 0;
-  let done = 0;
-  const found = [];
-  const lanes = Array.from({ length: Math.min(CONCURRENCY, items.length) }, async () => {
-    while (next < items.length && !stopRequested) {
-      const r = await worker(items[next++]);
-      if (r) found.push(r);
-      onProgress(++done);
-    }
-  });
-  await Promise.all(lanes);
-  return found;
-}
-
-function subnetsToScan(typed, savedHost) {
-  const list = [];
-  const add = s => { if (SUBNET_RE.test(s) && !list.includes(s)) list.push(s); };
-  add(typed.trim().replace(/\.$/, '').split('.').slice(0, 3).join('.'));
-  const m = savedHost.match(/^(\d{1,3}\.\d{1,3}\.\d{1,3})\.\d{1,3}$/);
-  if (m) add(m[1]);
-  COMMON_SUBNETS.forEach(add);
-  return list;
-}
-
 // Rows are only added: a rebuild during the scan would wipe a password being typed into one.
 function showFound(results) {
   const ul = $('found');
@@ -531,22 +401,27 @@ async function scan() {
   const say = text => { $('scanStatus').textContent = text; };
   const results = [];
   const seen = new Set();
-  const collect = list => {
-    const fresh = list.filter(r => !seen.has(r.host) && seen.add(r.host));
+  // Returns how many of these hosts answered, new or not.
+  const search = async (hosts, onProgress) => {
+    const found = [];
+    await runPool(hosts, h => probeBoth(h, port, scheme, FETCH_OPTIONS), {
+      lanes: CONCURRENCY, stop: () => stopRequested, onFound: r => found.push(r), onProgress
+    });
+    const fresh = found.filter(r => !seen.has(r.host) && seen.add(r.host));
     results.push(...fresh);
     showFound(fresh);
+    return found.length;
   };
 
   say(t('opt_scan_names'));
   // 127.0.0.1: Kodi on this computer
-  collect(await runPool(['127.0.0.1', ...HOSTNAMES], h => probeBoth(h, port, scheme), () => {}));
+  await search(['127.0.0.1', ...HOSTNAMES]);
 
-  for (const net of subnetsToScan($('subnet').value, $('host').value)) {
+  // an extension can't read this computer's address: the typed and the saved one stand in for it
+  for (const net of subnetsToScan($('subnet').value, [$('host').value])) {
     if (stopRequested) break;
-    const hosts = Array.from({ length: 254 }, (_, i) => `${net}.${i + 1}`);
-    const found = await runPool(hosts, h => probeBoth(h, port, scheme), n => say(t('opt_scan_net', { net, port, n })));
-    collect(found);
-    if (found.length) break; // this is our network, no need to try the others
+    const answered = await search(subnetHosts(net), n => say(t('opt_scan_net', { net, port, n })));
+    if (answered) break; // this is our network, no need to try the others
   }
 
   if (stopRequested) say(t('opt_scan_stopped'));

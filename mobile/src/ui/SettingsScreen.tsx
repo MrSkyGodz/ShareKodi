@@ -88,7 +88,15 @@ export function SettingsScreen({
     tick();
     const next = { ...form, host: f.host, port: String(f.port) };
     setForm(next);
-    if (f.open || next.pass) test(next);
+    // nothing answers on the web port yet: no test, just how to turn it on
+    if (f.off) {
+      setNote({
+        kind: 'err',
+        text:
+          `${f.host} adresinde Kodi var ama HTTP üzerinden uzaktan kontrol kapalı. Kodi'de Ayarlar → Hizmetler → Kontrol: ` +
+          `önce bir şifre belirleyin (kullanıcı adı: kodi), sonra ${HTTP_SETTING} seçeneğini açın ve bağlantıyı test edin.`,
+      });
+    } else if (f.open || next.pass) test(next);
     else {
       setNote({ kind: 'idle', text: `${f.host} şifre istiyor. Kodi'deki şifreyi gir, sonra Kaydet.` });
       passRef.current?.focus();
@@ -133,15 +141,17 @@ export function SettingsScreen({
             key={f.host}
             onPress={() => pick(f)}
             accessibilityRole="button"
-            accessibilityLabel={`${f.host} seç`}
+            accessibilityLabel={f.off ? `${f.host}, uzaktan kontrol kapalı, nasıl açılır` : `${f.host} seç`}
             style={({ pressed }) => [styles.found, pressed && { backgroundColor: c.keyHi }]}
           >
             <Ionicons name="tv-outline" size={22} color={c.ink} />
             <View style={{ flex: 1 }}>
               <Text style={styles.foundHost}>{`${f.host}:${f.port}`}</Text>
-              <Text style={[styles.foundState, { color: f.open ? c.good : c.led }]}>{f.open ? 'Şifresiz' : 'Şifre istiyor'}</Text>
+              <Text style={[styles.foundState, { color: f.open && !f.off ? c.good : c.led }]}>
+                {f.off ? 'Kodi bulundu, HTTP ile uzaktan kontrol kapalı' : f.open ? 'Şifresiz' : 'Şifre istiyor'}
+              </Text>
             </View>
-            <Text style={styles.pick}>Seç</Text>
+            <Text style={styles.pick}>{f.off ? 'Nasıl açılır' : 'Seç'}</Text>
           </Pressable>
         ))}
         {step ? <Text style={ui.note}>{step}</Text> : null}
