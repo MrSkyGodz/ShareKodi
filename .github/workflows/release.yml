@@ -1,0 +1,77 @@
+# Builds every package. On a version tag (v1.2.3) it also puts them on a GitHub Release.
+name: Build and release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: mobile } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: mobile/package-lock.json }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - run: npm ci
+      - run: npx expo prebuild -p android --no-install
+      - run: ./gradlew assembleRelease --no-daemon -Dorg.gradle.jvmargs=-Xmx4g
+        working-directory: mobile/android
+      - name: Sign with the release key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYPASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.jks"
+          SIGNER=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner
+          mkdir -p ../dist
+          "$SIGNER" sign --ks "$RUNNER_TEMP/release.jks" --ks-pass env:KEYPASS --ks-key-alias sharekodi \
+            --out ../dist/ShareKodi.apk android/app/build/outputs/apk/release/app-release.apk
+          "$SIGNER" verify --print-certs ../dist/ShareKodi.apk | head -3
+          rm "$RUNNER_TEMP/release.jks"
+      - uses: actions/upload-artifact@v4
+        with: { name: android, path: dist/ShareKodi.apk }
+
+  ios:
+    runs-on: macos-15
+    defaults: { run: { working-directory: mobile } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: mobile/package-lock.json }
+      - run: npm ci
+      - run: npx expo prebuild -p ios
+      # Unsigned: Sideloadly (or any signing tool) signs it with the user's own Apple ID.
+      - run: |
+          xcodebuild -workspace ios/ShareKodi.xcworkspace -scheme ShareKodi -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -30
+          mkdir -p Payload ../dist
+          cp -R build/Build/Products/Release-iphoneos/ShareKodi.app Payload/
+          zip -qr ../dist/ShareKodi-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with: { name: ios, path: dist/ShareKodi-unsigned.ipa }
+
+  addons:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python tools/build_extension_zip.py && python tools/build_kodi_zip.py
+      - uses: actions/upload-artifact@v4
+        with: { name: addons, path: 'dist/*.zip' }
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [android, ios, addons]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: out, merge-multiple: true }
+      - env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --generate-notes
